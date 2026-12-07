@@ -1,0 +1,92 @@
+:root{
+  --bg:#0b0f0c; --kart:#121915; --kart2:#18211b; --cizgi:#25332a; --yazi:#d6e2d9; --soluk:#7f948a;
+  --vurgu:#39ff7a; --vurgu2:#1f9e4d; --amber:#ffb000; --kirmizi:#ff4d4d;
+  --mono: ui-monospace, "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--yazi);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.gizli{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{background:#0d130f;border:1px solid var(--cizgi);border-radius:8px;padding:9px 10px;width:100%}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--vurgu2)}
+textarea{font-family:var(--mono);font-size:14px;resize:vertical}
+label{display:block;font-size:12px;color:var(--soluk);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+button{background:var(--kart2);border:1px solid var(--cizgi);border-radius:8px;padding:8px 12px;cursor:pointer}
+button:hover{border-color:var(--vurgu2)}
+button.ana{background:var(--vurgu2);border-color:var(--vurgu2);color:#001a08;font-weight:600}
+button.tehlike{border-color:#6a2323;color:#ff8a8a}
+button.ince{padding:5px 9px;font-size:13px}
+.logo{font-family:var(--mono);font-weight:700;color:var(--vurgu);letter-spacing:.08em}
+.logo span{color:var(--soluk);font-weight:400;margin-left:8px;font-size:.8em}
+header{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:10px 14px;background:#0b0f0cee;backdrop-filter:blur(6px);border-bottom:1px solid var(--cizgi)}
+header nav{display:flex;gap:4px;overflow-x:auto;flex:1;scrollbar-width:none}
+header nav button{background:none;border:none;color:var(--soluk);white-space:nowrap}
+header nav button.aktif{color:var(--vurgu);background:var(--kart2)}
+main{max-width:1200px;margin:0 auto;padding:14px}
+.kart{background:var(--kart);border:1px solid var(--cizgi);border-radius:12px;padding:14px;margin-bottom:12px}
+.satir{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.satir>*{flex:1;min-width:140px}
+.satir>.dar{flex:0 0 auto;min-width:0}
+.ust{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+h2{margin:0;font-size:18px}
+.liste .oge{display:flex;gap:10px;align-items:center;padding:10px;border-bottom:1px solid var(--cizgi);cursor:pointer}
+.liste .oge:hover{background:var(--kart2)}
+.liste .oge .b{flex:1;min-width:0}
+.liste .oge .b b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.liste .oge small{color:var(--soluk);font-family:var(--mono)}
+.rozet{font-size:11px;border-radius:99px;padding:2px 8px;border:1px solid var(--cizgi);color:var(--soluk);white-space:nowrap}
+.rozet.yayin{color:var(--vurgu);border-color:var(--vurgu2)}
+.rozet.taslak{color:var(--amber);border-color:#7a5a00}
+.rozet.harici{color:#7fc8ff;border-color:#2a5370}
+.giris{min-height:100vh;display:grid;place-items:center;padding:20px}
+.giris .kart{width:min(340px,100%);display:grid;gap:12px}
+.hata{color:var(--kirmizi);min-height:1em;font-size:13px}
+.bildirim{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;background:var(--kart2);border:1px solid var(--vurgu2);padding:10px 16px;border-radius:10px;transition:.25s;z-index:50;max-width:90vw}
+.bildirim.goster{transform:translateX(-50%) translateY(0);opacity:1}
+.bildirim.kotu{border-color:var(--kirmizi)}
+.modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:40;padding:14px}
+.modal .kart{width:min(560px,100%);max-height:88vh;overflow:auto;margin:0}
+
+/* editör */
+.editor{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.arac{display:flex;flex-wrap:wrap;gap:4px;padding:6px;background:var(--kart2);border:1px solid var(--cizgi);border-bottom:none;border-radius:8px 8px 0 0;position:sticky;top:52px;z-index:3}
+.arac button{padding:5px 8px;font-size:13px;min-width:32px;background:#0d130f}
+.arac .ayrac{width:1px;background:var(--cizgi);margin:0 3px}
+.editor textarea#govde{border-radius:0 0 8px 8px;min-height:420px;line-height:1.5}
+.bilgi{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--soluk);font-family:var(--mono);margin-top:6px}
+.bilgi .kotu{color:var(--amber)}
+.yollink{font-family:var(--mono);font-size:12px;color:var(--soluk);margin-top:4px;word-break:break-all}
+.telefon{background:#000;border:1px solid var(--cizgi);border-radius:14px;padding:10px;min-height:420px;overflow:auto;max-height:80vh;position:sticky;top:60px}
+.telefon .ekran{font-family:var(--mono);font-size:13px;line-height:1.35;white-space:pre-wrap}
+.telefon a{pointer-events:none}
+.onizsekme{display:none;gap:4px;margin-bottom:8px}
+.renkler{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:8px 0}
+.renkler button{height:32px;border-radius:6px;padding:0}
+.menu-sat{display:grid;grid-template-columns:1fr 1.3fr auto;gap:6px;margin-bottom:6px;align-items:center}
+.menu-sat .ok{display:flex;gap:3px}
+.defter .not{padding:10px;border-bottom:1px solid var(--cizgi);display:flex;gap:10px}
+.defter .not .b{flex:1}
+.defter small{color:var(--soluk)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:8px 6px;border-bottom:1px solid var(--cizgi);text-align:left}
+td.m{font-family:var(--mono);font-size:13px;word-break:break-all}
+.sag{text-align:right}
+.acil-on{border-color:#7a1d1d;background:#1a0d0d}
+.ipucu{font-size:12px;color:var(--soluk);margin-top:6px}
+.secenek{display:flex;align-items:center;gap:8px;margin-top:10px}
+.secenek input{width:auto}
+code{font-family:var(--mono);background:#0d130f;padding:1px 5px;border-radius:4px}
+
+@media (max-width: 860px){
+  .editor{grid-template-columns:1fr}
+  .onizsekme{display:flex}
+  .editor .gorunmez{display:none}
+  .telefon{position:static;max-height:none}
+  .arac{top:52px}
+  header{flex-wrap:wrap}
+  header nav{order:3;flex-basis:100%}
+  .eylem{flex:1 1 100%!important;flex-wrap:wrap!important}
+  .eylem button{flex:1}
+  .eylem #kaydet{position:fixed;right:14px;bottom:16px;z-index:30;flex:0;padding:12px 20px;box-shadow:0 6px 20px #000a}
+  .bildirim{bottom:80px}
+}

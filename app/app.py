@@ -1,0 +1,542 @@
+import os, re, json, time, shutil, secrets, subprocess, hmac, io
+from functools import wraps
+from flask import Flask, request, jsonify, session, send_from_directory, abort, Response
+
+DATA = os.environ.get("CMS_DATA", "/data")          # = ~/.nomadnetwork/storage
+CMS = os.path.join(DATA, "cms")
+PAGES = os.path.join(DATA, "pages")
+ICERIK = os.path.join(CMS, "icerik")
+YEDEK = os.path.join(CMS, "yedek")
+SURUM = os.path.join(CMS, "surumler")
+MEDYA = os.path.join(PAGES, "medya")
+DEFTER = os.path.join(DATA, "defter.json")
+BURADA = os.path.dirname(os.path.realpath(__file__))
+SIFRE = os.environ.get("CMS_SIFRE", "")
+
+STUB = '''#!/usr/bin/env python3
+# afocms-stub (Afo CMS tarafindan yazildi, elle duzenleme)
+import os,sys
+d=os.path.dirname(os.path.realpath(__file__))
+while not os.path.exists(os.path.join(d,"cms","afocms.py")):
+    d=os.path.dirname(d)
+sys.path.insert(0,os.path.join(d,"cms"))
+import afocms
+afocms.calistir(__file__)
+'''
+
+app = Flask(__name__, static_folder=None)
+app.secret_key = os.environ.get("CMS_GIZLI") or secrets.token_hex(32)
+app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+app.config["SESSION_COOKIE_SAMESITE"] = "Strict"
+app.config["PERMANENT_SESSION_LIFETIME"] = 30 * 24 * 3600
+
+import sys
+sys.path.insert(0, BURADA)
+import afocms  # varsayılanlar için
+
+TR = str.maketrans("çğıöşüÇĞİÖŞÜâîûÂÎÛ", "cgiosuCGIOSUaiuAIU")
+
+
+def slug(s):
+    s = str(s).translate(TR).lower()
+    s = re.sub(r"[^a-z0-9_\-/]+", "-", s)
+    s = re.sub(r"-{2,}", "-", s)
+    s = "/".join(p.strip("-_") for p in s.split("/") if p.strip("-_"))
+    return s[:80]
+
+
+def oku(yol, v=None):
+    try:
+        with open(yol, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return v
+
+
+def yaz(yol, veri):
+    os.makedirs(os.path.dirname(yol), exist_ok=True)
+    tmp = yol + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(veri, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, yol)
+
+
+def ayarlar():
+    a = json.loads(json.dumps(afocms.VARSAYILAN))
+    a.update(oku(os.path.join(CMS, "site.json"), {}) or {})
+    return a
+
+
+def dizin():
+    return oku(os.path.join(CMS, "dizin.json"), []) or []
+
+
+def mu(yol):
+    return os.path.join(PAGES, yol + ".mu")
+
+
+def stub_mu(yol):
+    p = mu(yol)
+    if not os.path.exists(p):
+        return None
+    try:
+        with open(p, encoding="utf-8", errors="ignore") as f:
+            return "afocms-stub" in f.read(300)
+    except Exception:
+        return False
+
+
+def yedekle(p):
+    os.makedirs(YEDEK, exist_ok=True)
+    rel = os.path.relpath(p, PAGES).replace(os.sep, "__")
+    hedef = os.path.join(YEDEK, time.strftime("%Y%m%d-%H%M%S-") + rel)
+    shutil.move(p, hedef)
+    return hedef
+
+
+def stub_yaz(yol):
+    p = mu(yol)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(STUB)
+    os.chmod(p, 0o755)
+
+
+def stub_sil(yol):
+    if stub_mu(yol):
+        os.remove(mu(yol))
+        d = os.path.dirname(mu(yol))
+        while os.path.realpath(d) != os.path.realpath(PAGES):
+            try:
+                os.rmdir(d)
+            except OSError:
+                break
+            d = os.path.dirname(d)
+
+
+def ozel_yollar(a=None):
+    a = a or ayarlar()
+    return {"index", a.get("arsiv_yol", "gunluk"), a.get("defter_yol", "defter")}
+
+
+# ---------------- ilk kurulum ----------------
+
+ETIKETLER = {"hava": "Hava durumu", "piyasa": "Piyasa", "deprem": "Son depremler",
+             "haber": "Haberler", "sinyal": "Sinyal ölçer", "hakkinda": "Hakkında"}
+
+
+def eski_menu():
+    """Kurulum betiğinin kaydettiği eski ana sayfa çıktısından menüyü çıkarır."""
+    menu = []
+    t = ""
+    try:
+        t = open(os.path.join(CMS, "eski-index.txt"), encoding="utf-8").read()
+    except Exception:
+        pass
+    for lbl, hedef in re.findall(r"`\[([^`\]]*)`(:/page/[^\]`]+)\]", t):
+        ad = re.sub(r"^[\s(\d)»›.\-]*", "", lbl).strip() or hedef
+        if "eglence" in hedef or hedef.endswith("/index.mu"):
+            continue
+        if hedef not in [m["hedef"] for m in menu]:
+            menu.append({"etiket": ad, "hedef": hedef})
+    if not menu:
+        for f in sorted(os.listdir(PAGES)) if os.path.isdir(PAGES) else []:
+            b = f[:-3]
+            if f.endswith(".mu") and b in ETIKETLER:
+                menu.append({"etiket": ETIKETLER[b], "hedef": f":/page/{f}"})
+    return menu
+
+
+def ilk_kurulum():
+    for d in (CMS, ICERIK, YEDEK, SURUM, PAGES):
+        os.makedirs(d, exist_ok=True)
+    shutil.copy(os.path.join(BURADA, "afocms.py"), os.path.join(CMS, "afocms.py"))
+    site = os.path.join(CMS, "site.json")
+    if not os.path.exists(site):
+        a = json.loads(json.dumps(afocms.VARSAYILAN))
+        menu = eski_menu()
+        # Günlük ve defter menüde olsun
+        hedefler = [m["hedef"] for m in menu]
+        if ":/page/defter.mu" not in hedefler:
+            menu.append({"etiket": "Ziyaretçi defteri", "hedef": ":/page/defter.mu"})
+        menu.insert(0, {"etiket": "Günlük", "hedef": ":/page/gunluk.mu"})
+        a["menu"] = menu
+        yaz(site, a)
+    if not os.path.exists(os.path.join(CMS, "dizin.json")):
+        yaz(os.path.join(CMS, "dizin.json"), [])
+    a = ayarlar()
+    for y in ozel_yollar(a):
+        if stub_mu(y) is False:      # var ama CMS dosyası değil -> yedekle
+            yedekle(mu(y))
+        if not stub_mu(y):
+            stub_yaz(y)
+    for x in dizin():
+        if x.get("durum") == "yayinda" and not os.path.exists(mu(x["yol"])):
+            stub_yaz(x["yol"])
+
+
+# ---------------- yetki ----------------
+
+def giris_gerekli(f):
+    @wraps(f)
+    def w(*a, **k):
+        if not session.get("ok"):
+            return jsonify(hata="Giriş gerekli"), 401
+        return f(*a, **k)
+    return w
+
+
+_deneme = {}
+
+
+@app.post("/api/giris")
+def giris():
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr)
+    n, z = _deneme.get(ip, (0, 0))
+    if n >= 5 and time.time() - z < 300:
+        return jsonify(hata="Çok fazla deneme, 5 dk bekle"), 429
+    s = (request.json or {}).get("sifre", "")
+    if SIFRE and hmac.compare_digest(s, SIFRE):
+        session.permanent = True
+        session["ok"] = True
+        _deneme.pop(ip, None)
+        return jsonify(ok=True)
+    _deneme[ip] = (n + 1, time.time())
+    return jsonify(hata="Şifre yanlış"), 403
+
+
+@app.post("/api/cikis")
+def cikis():
+    session.clear()
+    return jsonify(ok=True)
+
+
+# ---------------- içerik ----------------
+
+def dosyalar():
+    out = []
+    for kok, dirs, files in os.walk(PAGES):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for f in files:
+            if f.startswith(".") or f.endswith(".tmp"):
+                continue
+            p = os.path.join(kok, f)
+            rel = os.path.relpath(p, PAGES).replace(os.sep, "/")
+            cms = False
+            if f.endswith(".mu"):
+                try:
+                    cms = "afocms-stub" in open(p, encoding="utf-8", errors="ignore").read(300)
+                except Exception:
+                    pass
+            out.append({"yol": rel, "boyut": os.path.getsize(p), "cms": cms,
+                        "calisir": os.access(p, os.X_OK), "z": int(os.path.getmtime(p))})
+    out.sort(key=lambda x: x["yol"])
+    return out
+
+
+@app.get("/api/durum")
+@giris_gerekli
+def durum():
+    return jsonify(ayarlar=ayarlar(), dizin=dizin(), dosyalar=dosyalar())
+
+
+@app.get("/api/icerik/<id_>")
+@giris_gerekli
+def icerik_al(id_):
+    x = next((k for k in dizin() if k["id"] == id_), None)
+    if not x:
+        abort(404)
+    g = oku(os.path.join(ICERIK, id_ + ".json"), {}) or {}
+    surumler = sorted(os.listdir(os.path.join(SURUM, id_)), reverse=True) if os.path.isdir(os.path.join(SURUM, id_)) else []
+    return jsonify(dict(x, govde=g.get("govde", ""), surumler=surumler[:10]))
+
+
+@app.get("/api/surum/<id_>/<ad>")
+@giris_gerekli
+def surum_al(id_, ad):
+    if not re.fullmatch(r"[0-9a-f]+", id_) or not re.fullmatch(r"[0-9\-]+\.json", ad):
+        abort(400)
+    return jsonify(oku(os.path.join(SURUM, id_, ad), {}))
+
+
+@app.post("/api/icerik")
+@giris_gerekli
+def icerik_kaydet():
+    j = request.json or {}
+    a = ayarlar()
+    d = dizin()
+    id_ = j.get("id") or secrets.token_hex(5)
+    if not re.fullmatch(r"[0-9a-f]+", id_):
+        return jsonify(hata="Geçersiz id"), 400
+    eski = next((k for k in d if k["id"] == id_), None)
+    baslik = " ".join(str(j.get("baslik", "")).split())[:120]
+    if not baslik:
+        return jsonify(hata="Başlık boş olamaz"), 400
+    klasor = slug(j.get("klasor", ""))
+    dosya = slug(str(j.get("dosya", "")).replace("/", "-")) or slug(baslik.replace("/", "-"))
+    if dosya.endswith(".mu"):
+        dosya = dosya[:-3]
+    if not dosya:
+        return jsonify(hata="Dosya adı boş olamaz"), 400
+    yol = f"{klasor}/{dosya}" if klasor else dosya
+    if yol.count("/") > 2:
+        return jsonify(hata="En fazla 2 klasör derinliği"), 400
+    if yol in ozel_yollar(a):
+        return jsonify(hata=f"'{yol}' sistem sayfası, başka ad seç"), 409
+    for k in d:
+        if k["id"] != id_ and (k["yol"] == yol):
+            return jsonify(hata=f"'{yol}.mu' başka bir içerikte kullanılıyor"), 409
+    if stub_mu(yol) is False:
+        return jsonify(hata=f"'{yol}.mu' adında CMS dışı bir sayfa var (Dosyalar sekmesi)"), 409
+    tarih = str(j.get("tarih") or time.strftime("%Y-%m-%dT%H:%M"))[:16]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", tarih):
+        return jsonify(hata="Tarih biçimi hatalı"), 400
+    onb = j.get("onbellek")
+    onb = None if onb in (None, "") else max(0, min(86400 * 7, int(onb)))
+    durum_ = "yayinda" if j.get("durum") == "yayinda" else "taslak"
+    tur = "sayfa" if j.get("tur") == "sayfa" else "yazi"
+    govde = str(j.get("govde", "")).replace("\r\n", "\n")
+
+    eski_yollar = list((eski or {}).get("eski_yollar") or [])
+    if eski and eski["yol"] != yol:
+        if eski.get("durum") == "yayinda" and eski["yol"] not in eski_yollar:
+            eski_yollar.append(eski["yol"])          # yönlendirme sayfası kalsın
+        elif eski.get("durum") != "yayinda":
+            stub_sil(eski["yol"])
+    eski_yollar = [y for y in eski_yollar if y != yol][-10:]
+
+    # eski sürümü sakla
+    if eski:
+        g = oku(os.path.join(ICERIK, id_ + ".json"), {}) or {}
+        if g.get("govde", "") != govde or eski.get("baslik") != baslik:
+            yaz(os.path.join(SURUM, id_, time.strftime("%Y%m%d-%H%M%S") + ".json"),
+                dict(eski, govde=g.get("govde", "")))
+            sd = os.path.join(SURUM, id_)
+            for f in sorted(os.listdir(sd))[:-20]:
+                os.remove(os.path.join(sd, f))
+
+    kayit = {"id": id_, "tur": tur, "baslik": baslik, "yol": yol, "tarih": tarih,
+             "durum": durum_, "onbellek": onb, "eski_yollar": eski_yollar,
+             "z": int(time.time()), "boyut": len(govde.encode())}
+    yaz(os.path.join(ICERIK, id_ + ".json"), {"govde": govde})
+    d = [k for k in d if k["id"] != id_] + [kayit]
+    yaz(os.path.join(CMS, "dizin.json"), d)
+
+    if durum_ == "yayinda":
+        stub_yaz(yol)
+        for y in eski_yollar:
+            if stub_mu(y) is None:
+                stub_yaz(y)
+    else:
+        stub_sil(yol)
+    return jsonify(ok=True, kayit=kayit, yeni=not eski)
+
+
+@app.delete("/api/icerik/<id_>")
+@giris_gerekli
+def icerik_sil(id_):
+    d = dizin()
+    x = next((k for k in d if k["id"] == id_), None)
+    if not x:
+        abort(404)
+    for y in [x["yol"]] + list(x.get("eski_yollar") or []):
+        stub_sil(y)
+    src = os.path.join(ICERIK, id_ + ".json")
+    if os.path.exists(src):
+        os.makedirs(YEDEK, exist_ok=True)
+        g = oku(src, {}) or {}
+        yaz(os.path.join(YEDEK, time.strftime("%Y%m%d-%H%M%S-silinen-") + id_ + ".json"), dict(x, govde=g.get("govde", "")))
+        os.remove(src)
+    yaz(os.path.join(CMS, "dizin.json"), [k for k in d if k["id"] != id_])
+    return jsonify(ok=True)
+
+
+@app.post("/api/ayarlar")
+@giris_gerekli
+def ayar_kaydet():
+    j = request.json or {}
+    eski = ayarlar()
+    a = dict(eski)
+    for k in ("baslik", "alt_baslik", "frekans", "ust_metin", "alt_metin"):
+        if k in j:
+            a[k] = str(j[k])[:4000]
+    if j.get("tema") in afocms.TEMALAR:
+        a["tema"] = j["tema"]
+    for k, lo, hi in (("genislik", 28, 80), ("son_yazi", 0, 20), ("defter_limit", 10, 1000), ("defter_aralik", 0, 3600)):
+        if k in j:
+            try:
+                a[k] = max(lo, min(hi, int(j[k])))
+            except Exception:
+                pass
+    for k in ("menu_aralik", "durum_goster"):
+        if k in j:
+            a[k] = bool(j[k])
+    if "menu" in j:
+        a["menu"] = [{"etiket": " ".join(str(m.get("etiket", "")).split())[:60],
+                      "hedef": str(m.get("hedef", "")).strip()[:200]}
+                     for m in j["menu"] if str(m.get("hedef", "")).strip()][:40]
+    if "acil" in j:
+        ac = j["acil"] or {}
+        yeni = {"aktif": bool(ac.get("aktif")), "seviye": ac.get("seviye") if ac.get("seviye") in afocms.SEVIYE else "acil",
+                "metin": str(ac.get("metin", ""))[:1000], "her_sayfa": bool(ac.get("her_sayfa", True)),
+                "zaman": (eski.get("acil") or {}).get("zaman", 0)}
+        if yeni["aktif"] and (yeni["metin"] != (eski.get("acil") or {}).get("metin") or not (eski.get("acil") or {}).get("aktif")):
+            yeni["zaman"] = int(time.time())
+        a["acil"] = yeni
+    yeniler = {}
+    for k in ("arsiv_yol", "defter_yol"):
+        if k in j:
+            y = slug(j[k])
+            if not y or y == "index":
+                return jsonify(hata=f"{k} geçersiz"), 400
+            if y != eski.get(k):
+                if any(x["yol"] == y for x in dizin()) or stub_mu(y) is False:
+                    return jsonify(hata=f"'{y}.mu' zaten kullanılıyor"), 409
+                yeniler[k] = y
+    if a.get("arsiv_yol") == a.get("defter_yol") and not yeniler:
+        pass
+    for k, y in yeniler.items():
+        stub_sil(eski[k])
+        a[k] = y
+        stub_yaz(y)
+        a["menu"] = [dict(m, hedef=f":/page/{y}.mu") if m["hedef"] == f":/page/{eski[k]}.mu" else m for m in a["menu"]]
+    yaz(os.path.join(CMS, "site.json"), a)
+    return jsonify(ok=True, ayarlar=a)
+
+
+# ---------------- önizleme ----------------
+
+@app.post("/api/onizle")
+@giris_gerekli
+def onizle():
+    """Kayıtlı bir sayfanın gerçek çıktısını (afocms ile) döndürür."""
+    yol = slug((request.json or {}).get("yol", "index")) or "index"
+    p = mu(yol)
+    if not os.path.exists(p):
+        return jsonify(hata="Sayfa yok"), 404
+    env = {"PATH": os.environ.get("PATH", ""), "AFOCMS_ONIZLE": "1"}
+    try:
+        if stub_mu(yol):
+            out = subprocess.run([sys.executable, os.path.join(CMS, "afocms.py"), p], capture_output=True, timeout=10, env=env).stdout
+        elif os.access(p, os.X_OK):
+            return jsonify(metin="# Bu sayfa sunucuda çalışan bir betik; önizlemesi burada yapılamıyor.\n`[« Ana sayfa`:/page/index.mu]")
+        else:
+            out = open(p, "rb").read()
+    except Exception as e:
+        return jsonify(hata=str(e)), 500
+    return jsonify(metin=out.decode("utf-8", "replace"))
+
+
+# ---------------- defter ----------------
+
+@app.get("/api/defter")
+@giris_gerekli
+def defter_al():
+    return jsonify(oku(DEFTER, []) or [])
+
+
+@app.post("/api/defter/sil")
+@giris_gerekli
+def defter_sil():
+    j = request.json or {}
+    kayit = oku(DEFTER, []) or []
+    hedef = (j.get("i"), j.get("m"), j.get("t"))
+    yeni = [k for k in kayit if (k.get("i"), k.get("m"), k.get("t")) != hedef]
+    yaz(DEFTER, yeni)
+    return jsonify(ok=True, kalan=len(yeni))
+
+
+# ---------------- dosyalar ----------------
+
+def guvenli(rel):
+    p = os.path.realpath(os.path.join(PAGES, rel))
+    if not p.startswith(os.path.realpath(PAGES) + os.sep):
+        abort(400)
+    return p
+
+
+@app.post("/api/dosya/kaldir")
+@giris_gerekli
+def dosya_kaldir():
+    rel = (request.json or {}).get("yol", "")
+    p = guvenli(rel)
+    if not os.path.isfile(p):
+        abort(404)
+    if rel.endswith(".mu") and stub_mu(rel[:-3]):
+        return jsonify(hata="CMS sayfası; İçerik sekmesinden sil"), 409
+    h = yedekle(p)
+    a = ayarlar()
+    a["menu"] = [m for m in a["menu"] if m["hedef"] != f":/page/{rel}"]
+    yaz(os.path.join(CMS, "site.json"), a)
+    return jsonify(ok=True, yedek=os.path.basename(h))
+
+
+@app.get("/api/dosya/oku")
+@giris_gerekli
+def dosya_oku():
+    p = guvenli(request.args.get("yol", ""))
+    if not os.path.isfile(p) or os.path.getsize(p) > 200_000:
+        abort(404)
+    return jsonify(metin=open(p, encoding="utf-8", errors="replace").read())
+
+
+# ---------------- medya ----------------
+
+@app.post("/api/medya")
+@giris_gerekli
+def medya_yukle():
+    from PIL import Image, ImageOps
+    f = request.files.get("dosya")
+    if not f:
+        return jsonify(hata="Dosya yok"), 400
+    gen = max(40, min(1200, int(request.form.get("genislik", 240))))
+    kal = max(10, min(95, int(request.form.get("kalite", 45))))
+    gri = request.form.get("gri") == "1"
+    ad = slug(request.form.get("ad") or os.path.splitext(f.filename or "resim")[0]).replace("/", "-") or "resim"
+    try:
+        im = Image.open(f.stream)
+        im = ImageOps.exif_transpose(im)
+    except Exception:
+        return jsonify(hata="Resim açılamadı"), 400
+    if gri:
+        im = im.convert("L")
+    elif im.mode not in ("RGB", "RGBA"):
+        im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
+    if im.width > gen:
+        im = im.resize((gen, max(1, round(im.height * gen / im.width))), Image.LANCZOS)
+    os.makedirs(MEDYA, exist_ok=True)
+    hedef = os.path.join(MEDYA, ad + ".webp")
+    i = 2
+    while os.path.exists(hedef):
+        hedef = os.path.join(MEDYA, f"{ad}-{i}.webp")
+        i += 1
+    im.save(hedef, "WEBP", quality=kal, method=6)
+    rel = os.path.relpath(hedef, PAGES).replace(os.sep, "/")
+    return jsonify(ok=True, yol=rel, boyut=os.path.getsize(hedef), en=im.width, boy=im.height)
+
+
+@app.get("/media/<path:rel>")
+@giris_gerekli
+def medya_goster(rel):
+    p = guvenli(rel)
+    if not os.path.isfile(p):
+        abort(404)
+    return send_from_directory(os.path.dirname(p), os.path.basename(p))
+
+
+# ---------------- arayüz ----------------
+
+@app.get("/")
+def anasayfa():
+    return send_from_directory(os.path.join(BURADA, "static"), "index.html")
+
+
+@app.get("/static/<path:f>")
+def statik(f):
+    return send_from_directory(os.path.join(BURADA, "static"), f)
+
+
+ilk_kurulum()
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=8000, debug=True)

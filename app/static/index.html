@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Afo Node · Panel</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/vendor/purify.min.js"></script>
+<script src="/static/vendor/micron-parser.js"></script>
+</head>
+<body>
+<div id="giris" class="giris gizli">
+  <form id="girisForm" class="kart">
+    <div class="logo">AFO NODE<span>panel</span></div>
+    <input type="password" id="sifre" placeholder="Şifre" autocomplete="current-password" required>
+    <button class="ana">Giriş</button>
+    <div id="girisHata" class="hata"></div>
+  </form>
+</div>
+
+<div id="uyg" class="gizli">
+  <header>
+    <div class="logo">AFO NODE<span>panel</span></div>
+    <nav id="sekmeler">
+      <button data-s="yazilar" class="aktif">Yazılar</button>
+      <button data-s="sayfalar">Sayfalar</button>
+      <button data-s="ana">Ana sayfa</button>
+      <button data-s="acil">Acil</button>
+      <button data-s="defter">Defter</button>
+      <button data-s="dosyalar">Dosyalar</button>
+      <button data-s="ayarlar">Ayarlar</button>
+    </nav>
+    <button id="cikis" class="ince">Çıkış</button>
+  </header>
+  <main id="icerik"></main>
+</div>
+
+<div id="modal" class="modal gizli"><div class="kart" id="modalIc"></div></div>
+<div id="bildirim" class="bildirim"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

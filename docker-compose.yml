@@ -1,0 +1,15 @@
+services:
+  rns-cms:
+    build: .
+    image: afo-rns-cms:yerel
+    container_name: rns-cms
+    restart: unless-stopped
+    user: "${PUID}:${PGID}"
+    environment:
+      - CMS_SIFRE=${CMS_SIFRE}
+      - CMS_GIZLI=${CMS_GIZLI}
+      - CMS_DATA=/data
+    ports:
+      - "8111:8000"
+    volumes:
+      - ${NOMAD_STORAGE}:/data

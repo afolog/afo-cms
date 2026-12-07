@@ -1,0 +1,459 @@
+#!/usr/bin/env python3
+# Afo CMS - NomadNet sayfa oluşturucu (sadece standart kütüphane)
+# Bu dosya panel tarafından storage/cms/ içine kopyalanır, elle düzenleme.
+import os, sys, json, time, re, subprocess, textwrap
+
+CMS = os.path.dirname(os.path.realpath(__file__))
+STORAGE = os.path.dirname(CMS)
+PAGES = os.path.join(STORAGE, "pages")
+SAYAC = os.path.join(STORAGE, "sayac.txt")
+DEFTER = os.path.join(STORAGE, "defter.json")
+SAGLIK = os.path.join(STORAGE, "cache", "saglik.json")
+ONB = os.path.join(CMS, "onbellek")
+ONIZLE = bool(os.environ.get("AFOCMS_ONIZLE"))
+
+AYLAR = ["", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz",
+         "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+
+TEMALAR = {
+    "yesil":    {"v": "0f0", "s": "080", "b": "fb0", "y": "ddd", "z": "666"},
+    "amber":    {"v": "fb0", "s": "a60", "b": "0df", "y": "ddd", "z": "666"},
+    "teletext": {"v": "0ff", "s": "088", "b": "ff0", "y": "fff", "z": "777"},
+}
+SEVIYE = {"bilgi": ("06a", "fff"), "uyari": ("f80", "000"), "acil": ("d00", "fff")}
+
+VARSAYILAN = {
+    "baslik": "AFO NODE BBS",
+    "alt_baslik": "Karahallı · LoRa 869.525",
+    "frekans": "869.525 MHz",
+    "tema": "yesil",
+    "genislik": 38,
+    "son_yazi": 3,
+    "menu_aralik": True,
+    "durum_goster": True,
+    "ust_metin": "",
+    "alt_metin": "",
+    "arsiv_yol": "gunluk",
+    "defter_yol": "defter",
+    "defter_limit": 100,
+    "defter_aralik": 30,
+    "acil": {"aktif": False, "seviye": "acil", "metin": "", "zaman": 0, "her_sayfa": True},
+    "menu": [],
+}
+
+
+def oku(yol, vars_=None):
+    try:
+        with open(yol, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return vars_
+
+
+def yaz_json(yol, veri):
+    tmp = yol + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(veri, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, yol)
+
+
+def ayarlar():
+    a = dict(VARSAYILAN)
+    a.update(oku(os.path.join(CMS, "site.json"), {}) or {})
+    return a
+
+
+def dizin():
+    return oku(os.path.join(CMS, "dizin.json"), []) or []
+
+
+def icerik(id_):
+    return oku(os.path.join(CMS, "icerik", id_ + ".json"), {}) or {}
+
+
+def etiket(s):
+    # link etiketinde ] ve ` olmamalı (Columba linki keser)
+    return str(s).replace("]", ")").replace("[", "(").replace("`", "'")
+
+
+def tarih_ac(s):
+    try:
+        return time.strptime(s[:16], "%Y-%m-%dT%H:%M")
+    except Exception:
+        return time.localtime()
+
+
+def tarih_uzun(s):
+    t = tarih_ac(s)
+    return f"{t.tm_mday} {AYLAR[t.tm_mon]} {t.tm_year}, {GUNLER[t.tm_wday]}"
+
+
+def tarih_kisa(s):
+    t = tarih_ac(s)
+    return f"{t.tm_mday:02d}.{t.tm_mon:02d}"
+
+
+def link(yol):
+    return f":/page/{yol}.mu"
+
+
+class Sayfa:
+    def __init__(self, a):
+        self.a = a
+        self.t = TEMALAR.get(a.get("tema"), TEMALAR["yesil"])
+        self.W = int(a.get("genislik") or 38)
+        self.satirlar = []
+
+    def p(self, s=""):
+        self.satirlar.append(s)
+
+    def bas(self):
+        sys.stdout.reconfigure(encoding="utf-8")
+        print("\n".join(self.satirlar))
+
+    def kutu(self, sol, sag=""):
+        v = self.t["v"]
+        ic = self.W - 2
+        bosluk = max(1, ic - 2 - len(sol) - len(sag))
+        cizgi = "+" + "-" * ic + "+"
+        self.p(f"`F{v}{cizgi}")
+        self.p(f"| `!{sol}`!{' ' * bosluk}{sag} |")
+        self.p(f"{cizgi}`f")
+
+    def acil(self, ana=False):
+        ac = self.a.get("acil") or {}
+        if not ac.get("aktif") or not ac.get("metin"):
+            return
+        if not ana and not ac.get("her_sayfa", True):
+            return
+        bg, fg = SEVIYE.get(ac.get("seviye"), SEVIYE["acil"])
+        ad = {"bilgi": "DUYURU", "uyari": "UYARI", "acil": "ACİL DUYURU"}.get(ac.get("seviye"), "DUYURU")
+        zaman = ""
+        if ac.get("zaman"):
+            zt = time.localtime(ac["zaman"])
+            zaman = f" {zt.tm_mday:02d}.{zt.tm_mon:02d} {zt.tm_hour:02d}:{zt.tm_min:02d}"
+        self.p("")
+        self.p(f"`B{bg}`F{fg}`!" + f" ⚠ {ad}{zaman}".ljust(self.W) + "`!")
+        for par in str(ac["metin"]).replace("`", "'").splitlines():
+            for s in (textwrap.wrap(par, self.W - 2) or [""]):
+                self.p((" " + s).ljust(self.W))
+        self.p("`b`f")
+
+    def ust(self, kucuk=None):
+        a = self.a
+        if kucuk is None:
+            now = time.localtime()
+            self.kutu(a["baslik"], time.strftime("%d.%m %H:%M", now))
+            if a.get("alt_baslik"):
+                self.p(f"`c`F{self.t['s']}{a['alt_baslik']}`f")
+                self.p("`a")
+        else:
+            self.p(f"`F{self.t['s']}`[⌂ {etiket(a['baslik'])}`:/page/index.mu]`f `F{self.t['z']}› {kucuk}`f")
+            self.p(f"`F{self.t['s']}" + "-" * self.W + "`f")
+
+    def alt(self, geri=True):
+        self.p("")
+        self.p(f"`F{self.t['s']}" + "-" * self.W + "`f")
+        if geri:
+            self.p(f"`c`F{self.t['v']}`[« Ana sayfa`:/page/index.mu]`f")
+            self.p("`a")
+        if self.a.get("alt_metin"):
+            self.p(self.a["alt_metin"])
+            self.p("``")
+
+
+# ---------------- durum ----------------
+
+def lora_durum():
+    os.makedirs(ONB, exist_ok=True)
+    f = os.path.join(ONB, "lora.json")
+    d = oku(f, {})
+    if d and (ONIZLE or time.time() - d.get("z", 0) < 60):
+        return d.get("s", "?")
+    if ONIZLE:
+        return "?"
+    s = "?"
+    try:
+        out = subprocess.run(["rnstatus"], capture_output=True, text=True, timeout=6).stdout
+        on = False
+        for l in out.splitlines():
+            if "RNodeInterface" in l:
+                on = True
+            elif on and "Status" in l:
+                s = "ONLINE" if "Up" in l else "OFFLINE"
+                break
+    except Exception:
+        pass
+    try:
+        yaz_json(f, {"s": s, "z": time.time()})
+    except Exception:
+        pass
+    return s
+
+
+def internet_durum():
+    d = oku(SAGLIK)
+    if not isinstance(d, dict):
+        return "?"
+    vals = [v for k, v in d.items() if k != "z" and isinstance(v, bool)]
+    if not vals:
+        return "?"
+    return "ONLINE" if any(vals) else "OFFLINE"
+
+
+def sayac_artir():
+    if ONIZLE:
+        try:
+            return int(open(SAYAC).read().strip() or 0)
+        except Exception:
+            return 0
+    try:
+        n = int(open(SAYAC).read().strip() or 0) + 1
+    except Exception:
+        n = 1
+    try:
+        with open(SAYAC, "w") as f:
+            f.write(str(n))
+    except Exception:
+        pass
+    return n
+
+
+# ---------------- sayfalar ----------------
+
+def yayinda(d):
+    return [x for x in d if x.get("durum") == "yayinda"]
+
+
+def yazilar(d):
+    y = [x for x in yayinda(d) if x.get("tur") == "yazi"]
+    y.sort(key=lambda x: x.get("tarih", ""), reverse=True)
+    return y
+
+
+def ana_sayfa(a, d):
+    s = Sayfa(a)
+    s.p("#!c=0")
+    s.ust()
+    s.acil(ana=True)
+    v, sk, b = s.t["v"], s.t["s"], s.t["b"]
+    if a.get("durum_goster", True):
+        s.p("")
+        for ad, deg in (("LoRa", lora_durum()), ("İnternet", internet_durum()),
+                        ("Frekans", a.get("frekans", "")), ("Ziyaret", f"#{sayac_artir()}")):
+            renk = v if deg not in ("OFFLINE", "?") else "f80"
+            s.p(f"`F{sk}SYS>`f `F{v}{ad:<9}:`f `F{renk}{deg}`f")
+    if a.get("ust_metin"):
+        s.p("")
+        s.p(a["ust_metin"])
+        s.p("``")
+    son = yazilar(d)[: int(a.get("son_yazi") or 0)]
+    if son:
+        s.p("")
+        s.p(f"`F{b}`!:: SON YAZILAR ::`!`f")
+        s.p("")
+        for x in son:
+            s.p(f"`F{sk}{tarih_kisa(x['tarih'])}`f `F{v}`_`[{etiket(x['baslik'])}`{link(x['yol'])}]`_`f")
+            if a.get("menu_aralik"):
+                s.p("")
+        s.p(f"`F{sk}`[» Tüm yazılar`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
+    menu = a.get("menu") or []
+    if menu:
+        s.p("")
+        s.p(f"`F{b}`!:: ANA MENÜ ::`!`f")
+        s.p("")
+        for i, m in enumerate(menu, 1):
+            s.p(f"`[({i}) {etiket(m.get('etiket', '?'))}`{m.get('hedef', ':/page/index.mu')}]")
+            if a.get("menu_aralik"):
+                s.p("")
+    s.alt(geri=False)
+    s.bas()
+
+
+def icerik_sayfasi(a, d, x):
+    s = Sayfa(a)
+    c = x.get("onbellek")
+    s.p(f"#!c={int(c) if c not in (None, '') else 3600}")
+    kat = "Günlük" if x.get("tur") == "yazi" else (x.get("yol", "").split("/")[0] if "/" in x.get("yol", "") else "Sayfa")
+    s.ust(kucuk=kat)
+    s.acil()
+    govde = icerik(x["id"]).get("govde", "")
+    s.p("")
+    s.p(f"`F{s.t['b']}`!{x['baslik']}`!`f")
+    if x.get("tur") == "yazi":
+        s.p(f"`F{s.t['z']}{tarih_uzun(x['tarih'])}`f")
+    s.p("")
+    s.p(govde.rstrip("\n"))
+    s.p("``")
+    s.p("`a")
+    if x.get("tur") == "yazi":
+        y = yazilar(d)
+        ids = [k["id"] for k in y]
+        if x["id"] in ids:
+            i = ids.index(x["id"])
+            s.p("")
+            s.p(f"`F{s.t['s']}" + "-" * s.W + "`f")
+            if i + 1 < len(y):
+                s.p(f"`F{s.t['v']}`[« {etiket(y[i+1]['baslik'])}`{link(y[i+1]['yol'])}]`f")
+            if i > 0:
+                s.p(f"`r`F{s.t['v']}`[{etiket(y[i-1]['baslik'])} »`{link(y[i-1]['yol'])}]`f")
+                s.p("`a")
+            s.p(f"`c`F{s.t['v']}`[≡ Arşiv`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
+            s.p("`a")
+    s.alt()
+    s.bas()
+
+
+def tasindi(a, x):
+    s = Sayfa(a)
+    s.p("#!c=0")
+    s.ust(kucuk="Taşındı")
+    s.p("")
+    s.p("Bu sayfanın adresi değişti:")
+    s.p("")
+    s.p(f"`F{s.t['v']}`_`[» {etiket(x['baslik'])}`{link(x['yol'])}]`_`f")
+    s.alt()
+    s.bas()
+
+
+def arsiv(a, d):
+    s = Sayfa(a)
+    s.p("#!c=300")
+    s.ust(kucuk="Günlük")
+    s.acil()
+    y = yazilar(d)
+    try:
+        sf = max(1, int(os.environ.get("var_s", "1")))
+    except Exception:
+        sf = 1
+    N = 25
+    parca = y[(sf - 1) * N: sf * N]
+    s.p("")
+    s.p(f"`F{s.t['b']}`!Günlük`!`f `F{s.t['z']}({len(y)} yazı)`f")
+    if not y:
+        s.p("")
+        s.p("Henüz yazı yok.")
+    ay = None
+    for x in parca:
+        t = tarih_ac(x["tarih"])
+        k = (t.tm_year, t.tm_mon)
+        if k != ay:
+            ay = k
+            s.p("")
+            s.p(f"`F{s.t['s']}`!{AYLAR[t.tm_mon]} {t.tm_year}`!`f")
+        s.p(f" `F{s.t['z']}{t.tm_mday:02d}`f `F{s.t['v']}`[{etiket(x['baslik'])}`{link(x['yol'])}]`f")
+        if a.get("menu_aralik"):
+            s.p("")
+    yol = link(a.get("arsiv_yol", "gunluk"))
+    if sf > 1 or len(y) > sf * N:
+        s.p("")
+        if sf > 1:
+            s.p(f"`[« Yeni`{yol}`s={sf-1}]")
+        if len(y) > sf * N:
+            s.p(f"`[Eski »`{yol}`s={sf+1}]")
+    s.alt()
+    s.bas()
+
+
+def temiz(v, n):
+    return " ".join(str(v).replace("`", "'").split())[:n]
+
+
+def defter(a):
+    s = Sayfa(a)
+    s.p("#!c=0")
+    s.ust(kucuk="Ziyaretçi defteri")
+    s.acil()
+    kayit = oku(DEFTER, [])
+    if not isinstance(kayit, list):
+        kayit = []
+    isim = temiz(os.environ.get("field_isim", ""), 20) or "Anonim"
+    mesaj = temiz(os.environ.get("field_mesaj", ""), 200)
+    kim = os.environ.get("remote_identity") or os.environ.get("link_id") or ""
+    durum = ""
+    if mesaj and not ONIZLE:
+        simdi = time.time()
+        bekle = int(a.get("defter_aralik") or 0)
+        if kayit and kayit[0].get("i") == isim and kayit[0].get("m") == mesaj:
+            durum = "zaten"
+        elif bekle and kim and any(k.get("k") == kim[:16] and simdi - k.get("z", 0) < bekle for k in kayit[:20]):
+            durum = "bekle"
+        else:
+            kayit.insert(0, {"i": isim, "m": mesaj, "t": time.strftime("%d.%m %H:%M"),
+                             "z": int(simdi), "k": kim[:16]})
+            kayit = kayit[: int(a.get("defter_limit") or 100)]
+            try:
+                yaz_json(DEFTER, kayit)
+                durum = "ok"
+            except Exception:
+                durum = "hata"
+    v = s.t["v"]
+    s.p("")
+    if durum == "ok":
+        s.p(f"`c`F{v}Notun kaydedildi, teşekkürler!`f")
+        s.p("`a")
+    elif durum == "bekle":
+        s.p("`c`Ff80Biraz bekleyip tekrar dene.`f")
+        s.p("`a")
+    elif durum == "hata":
+        s.p("`c`Ff00Kaydedilemedi.`f")
+        s.p("`a")
+    s.p(f"`F{s.t['b']}`!Not bırak`!`f")
+    s.p("")
+    s.p("İsim:")
+    s.p("`B333`<20|isim`>`b")
+    s.p("Mesaj:")
+    s.p(f"`B333`<{s.W - 4}|mesaj`>`b")
+    s.p("")
+    s.p(f"`c`F{v}`[✎ Gönder`:/page/{a.get('defter_yol', 'defter')}.mu`isim|mesaj]`f")
+    s.p("`a")
+    s.p("")
+    s.p(f"`F{s.t['b']}`!Notlar ({len(kayit)})`!`f")
+    if not kayit:
+        s.p(f"`F{s.t['z']}Henüz not yok.`f")
+    for k in kayit:
+        s.p("")
+        s.p(f"`F{v}`!{k.get('i', '?')}`!`f `F{s.t['z']}{k.get('t', '')}`f")
+        for satir in textwrap.wrap(k.get("m", ""), s.W - 2):
+            s.p("  " + satir)
+    s.alt()
+    s.bas()
+
+
+def calistir(dosya):
+    a = ayarlar()
+    d = dizin()
+    rel = os.path.relpath(os.path.realpath(dosya), os.path.realpath(PAGES))
+    yol = rel[:-3] if rel.endswith(".mu") else rel
+    yol = yol.replace(os.sep, "/")
+    try:
+        if yol == "index":
+            return ana_sayfa(a, d)
+        if yol == a.get("arsiv_yol", "gunluk"):
+            return arsiv(a, d)
+        if yol == a.get("defter_yol", "defter"):
+            return defter(a)
+        for x in d:
+            if x.get("yol") == yol and x.get("durum") == "yayinda":
+                return icerik_sayfasi(a, d, x)
+        for x in d:
+            if yol in (x.get("eski_yollar") or []) and x.get("durum") == "yayinda":
+                return tasindi(a, x)
+        s = Sayfa(a)
+        s.p("#!c=0")
+        s.ust(kucuk="Bulunamadı")
+        s.p("")
+        s.p("Bu sayfa yayında değil.")
+        s.alt()
+        s.bas()
+    except Exception as e:
+        sys.stdout.reconfigure(encoding="utf-8")
+        print("#!c=0")
+        print(">Hata")
+        print(f"Sayfa oluşturulamadı: {type(e).__name__}")
+        print("`[« Ana sayfa`:/page/index.mu]")
+
+
+if __name__ == "__main__":
+    calistir(sys.argv[1] if len(sys.argv) > 1 else os.path.join(PAGES, "index.mu"))
