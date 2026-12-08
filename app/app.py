@@ -150,10 +150,44 @@ def eski_menu():
     return menu
 
 
+def moduller_kur():
+    """Eski betik sayfaların yeni sürümlerini (moduller/) storage'a yazar.
+    'afocms-modul' işareti olmayan eski dosya ilk seferde yedeklenir."""
+    kok = os.path.join(BURADA, "moduller")
+    for alt, hedef_kok in (("lib", os.path.join(DATA, "lib")), ("pages", PAGES)):
+        kaynak = os.path.join(kok, alt)
+        if not os.path.isdir(kaynak):
+            continue
+        os.makedirs(hedef_kok, exist_ok=True)
+        for f in sorted(os.listdir(kaynak)):
+            src, dst = os.path.join(kaynak, f), os.path.join(hedef_kok, f)
+            yeni = open(src, encoding="utf-8").read()
+            if os.path.exists(dst):
+                try:
+                    eski = open(dst, encoding="utf-8", errors="ignore").read()
+                except Exception:
+                    eski = ""
+                if eski == yeni:
+                    continue
+                if "afocms-modul" not in eski[:400]:
+                    os.makedirs(YEDEK, exist_ok=True)
+                    shutil.copy(dst, os.path.join(YEDEK, time.strftime("%Y%m%d-%H%M%S-") + alt + "__" + f))
+            tmp = dst + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.write(yeni)
+            os.replace(tmp, dst)
+            if alt == "pages":
+                os.chmod(dst, 0o755)
+
+
 def ilk_kurulum():
     for d in (CMS, ICERIK, YEDEK, SURUM, PAGES):
         os.makedirs(d, exist_ok=True)
     shutil.copy(os.path.join(BURADA, "afocms.py"), os.path.join(CMS, "afocms.py"))
+    try:
+        moduller_kur()
+    except Exception as e:
+        print("modül kurulumu:", e, flush=True)
     site = os.path.join(CMS, "site.json")
     if not os.path.exists(site):
         a = json.loads(json.dumps(afocms.VARSAYILAN))
@@ -315,13 +349,14 @@ def dosyalar():
                 continue
             p = os.path.join(kok, f)
             rel = os.path.relpath(p, PAGES).replace(os.sep, "/")
-            cms = False
+            cms = modul = False
             if f.endswith(".mu"):
                 try:
-                    cms = "afocms-stub" in open(p, encoding="utf-8", errors="ignore").read(300)
+                    bas = open(p, encoding="utf-8", errors="ignore").read(400)
+                    cms, modul = "afocms-stub" in bas, "afocms-modul" in bas
                 except Exception:
                     pass
-            out.append({"yol": rel, "boyut": os.path.getsize(p), "cms": cms,
+            out.append({"yol": rel, "boyut": os.path.getsize(p), "cms": cms, "modul": modul,
                         "calisir": os.access(p, os.X_OK), "z": int(os.path.getmtime(p))})
     out.sort(key=lambda x: x["yol"])
     return out
@@ -578,6 +613,8 @@ def dosya_kaldir():
         abort(404)
     if rel.endswith(".mu") and stub_mu(rel[:-3]):
         return jsonify(hata="CMS sayfası; İçerik sekmesinden sil"), 409
+    if rel.endswith(".mu") and "afocms-modul" in open(p, encoding="utf-8", errors="ignore").read(400):
+        return jsonify(hata="Hazır modül; menüden çıkarman yeterli"), 409
     h = yedekle(p)
     a = ayarlar()
     a["menu"] = [m for m in a["menu"] if m["hedef"] != f":/page/{rel}"]

@@ -564,13 +564,13 @@ async function defterSekme() {
 function dosyaSekme() {
   const menuH = (D.ayarlar.menu || []).map(m => m.hedef);
   const cop = /\.(yedek|logolu|bak|eski|orig)$|~$/;
-  $("#icerik").innerHTML = `<div class="ust"><h2>Eski sayfalar</h2></div>
-  <div class="kart"><div class="ipucu" style="margin:0 0 8px">Panel dışında elle yazılmış sayfalar (hava, piyasa, deprem…). Panel bunları düzenleyemez; menüye ekleyebilir ya da kaldırabilirsin. Kaldırılan dosya silinmez, yedeğe taşınır. <span class="rozet taslak">yedek</span> olanları kaldır.</div>
+  $("#icerik").innerHTML = `<div class="ust"><h2>Diğer sayfalar</h2></div>
+  <div class="kart"><div class="ipucu" style="margin:0 0 8px"><b>Hazır modüller</b> (hava, piyasa, deprem, haber…) panelle birlikte güncellenir; menüye ekleyip çıkarabilirsin. Diğer elle yazılmış betikleri kaldırabilirsin. Kaldırılan dosya silinmez, yedeğe taşınır. <span class="rozet taslak">yedek</span> olanları kaldır.</div>
   <div class="dosyalar">${D.dosyalar.filter(f => !f.cms && !f.yol.startsWith("medya/")).map(f => {
     const h = ":/page/" + f.yol; const mu = f.yol.endsWith(".mu");
     return `<div class="dsat" data-y="${esc(f.yol)}"><div class="dad"><span class="m">${esc(f.yol)}</span>
-        <div class="rozetler"><span class="rozet ${f.cms ? "yayin" : "harici"}">${f.cms ? "CMS" : (f.calisir ? "betik" : "dosya")}</span>${menuH.includes(h) ? ' <span class="rozet">menüde</span>' : ""}${cop.test(f.yol) ? ' <span class="rozet taslak">yedek</span>' : ""} <small>${kb(f.boyut)}</small></div></div>
-      <div class="dbtn">${mu ? '<button class="ince bak">Bak</button>' : ""}${mu && f.yol !== "index.mu" && !menuH.includes(h) ? '<button class="ince ekle">Menüye</button>' : ""}${f.cms ? "" : '<button class="ince tehlike kaldir">Kaldır</button>'}</div></div>`;
+        <div class="rozetler"><span class="rozet ${f.cms || f.modul ? "yayin" : "harici"}">${f.cms ? "CMS" : f.modul ? "hazır modül" : (f.calisir ? "betik" : "dosya")}</span>${menuH.includes(h) ? ' <span class="rozet">menüde</span>' : ""}${cop.test(f.yol) ? ' <span class="rozet taslak">yedek</span>' : ""} <small>${kb(f.boyut)}</small></div></div>
+      <div class="dbtn">${mu ? '<button class="ince bak">Bak</button>' : ""}${mu && f.yol !== "index.mu" && !menuH.includes(h) ? '<button class="ince ekle">Menüye</button>' : ""}${f.cms || f.modul ? "" : '<button class="ince tehlike kaldir">Kaldır</button>'}</div></div>`;
   }).join("")}</div></div>`;
   $$(".dsat[data-y]").forEach(r => {
     const y = r.dataset.y, f = D.dosyalar.find(d => d.yol === y);
