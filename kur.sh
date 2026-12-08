@@ -30,7 +30,7 @@ if [ ! -f .env ]; then
   P=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 14)
   printf 'CMS_SIFRE=%s\nCMS_GIZLI=%s\nPUID=%s\nPGID=%s\nNOMAD_STORAGE=%s\n' \
     "$P" "$(openssl rand -hex 32)" "$(id -u "$U")" "$(id -g "$U")" "$S" > .env
-  chmod 600 .env
+  chmod 600 .env; chown "$U":"$(id -gn "$U")" .env
 fi
 
 echo "== NomadNet: yeni sayfaları 1 dk'da tanısın"
