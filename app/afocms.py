@@ -578,7 +578,7 @@ def yonetim(a):
                 metin = " ".join(E("field_acil_metin", "").replace("`", "'").split())[:500]
                 if metin:
                     st = ayarlar()
-                    sev = E("field_seviye", "") or (st.get("acil") or {}).get("seviye", "acil")
+                    sev = E("var_seviye", "") or E("field_seviye", "") or (st.get("acil") or {}).get("seviye", "acil")
                     st["acil"] = {"aktif": True, "seviye": sev if sev in SEVIYE else "acil", "metin": metin,
                                   "her_sayfa": (st.get("acil") or {}).get("her_sayfa", True), "zaman": int(time.time())}
                     yaz_json(os.path.join(CMS, "site.json"), st); a = st; s.a = st
@@ -615,14 +615,12 @@ def yonetim(a):
         s.p(f"`F{z}{ac.get('metin', '')[:120]}`f")
     s.p("Metin:")
     s.p(f"`B333`<{s.W - 4}|acil_metin`>`b")
-    sev = ac.get("seviye", "acil")
-    for k, ad in (("acil", "Acil"), ("uyari", "Uyarı"), ("bilgi", "Duyuru")):
-        s.p(f"`B333`<^|seviye|{k}{'|*' if k == sev else ''}`>`b {ad}")
     s.p("")
-    s.p(f"`F{v}`[» Yayınla`{ben}`acil_metin|seviye|islem=acil]`f")
-    if ac.get("aktif"):
+    for k, ad, renk in (("acil", "ACİL", "f66"), ("uyari", "UYARI", "fb4"), ("bilgi", "DUYURU", "6bf")):
+        s.p(f"`F{renk}`[» {ad} olarak yayınla`{ben}`acil_metin|islem=acil|seviye={k}]`f")
         s.p("")
-        s.p(f"`Ff66`[» Yayını kaldır`{ben}`islem=acil_kapat]`f")
+    if ac.get("aktif"):
+        s.p(f"`F{z}`[» Yayını kaldır`{ben}`islem=acil_kapat]`f")
     s.p("")
     s.p(f"`F{b}`!:: HIZLI YAZI ::`!`f")
     s.p("Başlık:")
