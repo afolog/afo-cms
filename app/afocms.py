@@ -25,6 +25,10 @@ TEMALAR = {
     "yesil":    {"v": "0f0", "s": "080", "b": "fb0", "y": "ddd", "z": "666"},
     "amber":    {"v": "fb0", "s": "a60", "b": "0df", "y": "ddd", "z": "666"},
     "teletext": {"v": "0ff", "s": "088", "b": "ff0", "y": "fff", "z": "777"},
+    "mavi":     {"v": "5af", "s": "37a", "b": "fd4", "y": "ddd", "z": "667"},
+    "mor":      {"v": "c8f", "s": "86b", "b": "0fd", "y": "ddd", "z": "666"},
+    "kirmizi":  {"v": "f66", "s": "a33", "b": "fc6", "y": "ddd", "z": "666"},
+    "beyaz":    {"v": "fff", "s": "999", "b": "fb0", "y": "eee", "z": "777"},
 }
 SEVIYE = {"bilgi": ("06a", "fff"), "uyari": ("f80", "000"), "acil": ("d00", "fff")}
 
@@ -163,7 +167,7 @@ class Sayfa:
         self.p(f"`F{self.t['s']}" + "-" * self.W + "`f")
         if geri:
             self.p("")
-            self.p("`[(0) Ana menü`:/page/index.mu]")
+            self.p(f"`F{self.t['v']}`[« Ana menü`:/page/index.mu]`f")
         if self.a.get("alt_metin"):
             self.p("")
             self.p(self.a["alt_metin"])
@@ -274,7 +278,7 @@ def ana_sayfa(a, d):
         s.p(f"`F{b}`!:: ANA MENÜ ::`!`f")
         s.p("")
         for i, m in enumerate(menu, 1):
-            s.p(f"`[({i}) {etiket(m.get('etiket', '?'))}`{m.get('hedef', ':/page/index.mu')}]")
+            s.p(f"`F{s.t['y']}`[» {etiket(m.get('etiket', '?'))}`{m.get('hedef', ':/page/index.mu')}]`f")
             if a.get("menu_aralik"):
                 s.p("")
     s.alt(geri=False)

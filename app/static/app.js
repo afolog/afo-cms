@@ -8,7 +8,20 @@ let kirli = false;
 let parser = null;
 try { parser = new MicronParser(true, false); } catch (e) { console.warn(e); }
 
-const TEMA = { yesil: { v: "0f0", s: "080", b: "fb0", z: "666" }, amber: { v: "fb0", s: "a60", b: "0df", z: "666" }, teletext: { v: "0ff", s: "088", b: "ff0", z: "777" } };
+const TEMA = {
+  yesil: { ad: "Yeşil terminal", v: "0f0", s: "080", b: "fb0", y: "ddd", z: "666" },
+  amber: { ad: "Amber", v: "fb0", s: "a60", b: "0df", y: "ddd", z: "666" },
+  teletext: { ad: "Teletext", v: "0ff", s: "088", b: "ff0", y: "fff", z: "777" },
+  mavi: { ad: "Mavi", v: "5af", s: "37a", b: "fd4", y: "ddd", z: "667" },
+  mor: { ad: "Mor", v: "c8f", s: "86b", b: "0fd", y: "ddd", z: "666" },
+  kirmizi: { ad: "Kırmızı", v: "f66", s: "a33", b: "fc6", y: "ddd", z: "666" },
+  beyaz: { ad: "Beyaz", v: "fff", s: "999", b: "fb0", y: "eee", z: "777" },
+};
+function temaOrnek(t) {
+  const T = TEMA[t], r = (c, x, b) => `<span style="color:#${c}${b ? ";font-weight:700" : ""}">${x}</span>`;
+  return [r(T.v, "+----------------+"), r(T.v, "| ") + r(T.v, "AFO", 1) + r(T.v, "      21:15 |"), r(T.v, "+----------------+"),
+    r(T.s, "SYS> ") + r(T.v, "LoRa: ONLINE"), "", r(T.b, ":: ANA MENÜ ::", 1), r(T.y, "» Günlük"), r(T.y, "» Hava durumu")].join("\n");
+}
 const AYLAR = ["", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const GUNLER = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 
@@ -537,9 +550,11 @@ function ayarSekme() {
   $("#icerik").innerHTML = `<div class="ust"><h2>Ayarlar</h2><button class="ana" id="kay">Kaydet</button></div>
   <div class="kart">
     <div class="satir">
-      <div><label>Renk teması</label><select id="sT"><option value="yesil">Yeşil terminal</option><option value="amber">Amber</option><option value="teletext">Teletext (camgöbeği/sarı)</option></select></div>
       <div><label>Sayfa genişliği (karakter)</label><input type="number" id="sW" value="${a.genislik}" min="28" max="80"></div>
     </div>
+    <label>Renk teması</label>
+    <div class="temalar">${Object.keys(TEMA).map(k => `<button type="button" class="tema ${a.tema === k ? "secili" : ""}" data-t="${k}"><div class="telefon"><div class="ekran">${temaOrnek(k)}</div></div><span>${TEMA[k].ad}</span></button>`).join("")}</div>
+    <div class="ipucu">Tema CMS sayfalarına (ana sayfa, günlük, defter, yazılar) uygulanır. Hava, piyasa gibi eski betik sayfalar kendi renklerini kullanır.</div>
     <div class="ipucu">Telefonda Columba yaklaşık 38–40 karakter gösteriyor.</div>
     <div class="satir">
       <div><label>Günlük arşivi dosyası</label><input id="sA" value="${esc(a.arsiv_yol)}"></div>
@@ -565,10 +580,11 @@ function ayarSekme() {
       ["#pE", "#pY", "#pY2"].forEach(x => $(x).value = ""); bildir("Şifre değişti");
     } catch (e) { hataYakala(e); }
   };
-  $("#sT").value = a.tema;
+  let tema = a.tema;
+  $$(".tema").forEach(b => b.onclick = () => { tema = b.dataset.t; $$(".tema").forEach(x => x.classList.toggle("secili", x === b)); });
   $("#kay").onclick = async () => {
     try {
-      await api("/api/ayarlar", { tema: $("#sT").value, genislik: $("#sW").value, arsiv_yol: $("#sA").value, defter_yol: $("#sD").value, defter_limit: $("#sL").value, defter_aralik: $("#sR").value });
+      await api("/api/ayarlar", { tema, genislik: $("#sW").value, arsiv_yol: $("#sA").value, defter_yol: $("#sD").value, defter_limit: $("#sL").value, defter_aralik: $("#sR").value });
       await yenile(); bildir("Ayarlar kaydedildi"); ayarSekme();
     } catch (e) { hataYakala(e); }
   };
