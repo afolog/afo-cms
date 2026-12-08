@@ -562,7 +562,8 @@ function ayarSekme() {
     <div class="ipucu">Tema CMS sayfalarına (ana sayfa, günlük, defter, yazılar) uygulanır. Hava, piyasa gibi eski betik sayfalar kendi renklerini kullanır.</div>
     <div class="ipucu">Telefonda Columba yaklaşık 38–40 karakter gösteriyor.</div>
     <div class="satir">
-      <div><label>Günlük arşivi dosyası</label><input id="sA" value="${esc(a.arsiv_yol)}"></div>
+      <div><label>Arşiv adı (sayfada görünen)</label><input id="sAd" value="${esc(a.arsiv_ad || "Günlük")}"></div>
+      <div><label>Arşiv dosyası</label><input id="sA" value="${esc(a.arsiv_yol)}"></div>
       <div><label>Ziyaretçi defteri dosyası</label><input id="sD" value="${esc(a.defter_yol)}"></div>
     </div>
     <div class="satir">
@@ -609,7 +610,7 @@ function ayarSekme() {
   $$(".tema").forEach(b => b.onclick = () => { tema = b.dataset.t; $$(".tema").forEach(x => x.classList.toggle("secili", x === b)); });
   $("#kay").onclick = async () => {
     try {
-      await api("/api/ayarlar", { tema, genislik: $("#sW").value, arsiv_yol: $("#sA").value, defter_yol: $("#sD").value, defter_limit: $("#sL").value, defter_aralik: $("#sR").value });
+      await api("/api/ayarlar", { tema, genislik: $("#sW").value, arsiv_ad: $("#sAd").value, arsiv_yol: $("#sA").value, defter_yol: $("#sD").value, defter_limit: $("#sL").value, defter_aralik: $("#sR").value });
       await yenile(); bildir("Ayarlar kaydedildi"); ayarSekme();
     } catch (e) { hataYakala(e); }
   };

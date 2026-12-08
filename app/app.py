@@ -430,7 +430,7 @@ def ayar_kaydet():
     j = request.json or {}
     eski = ayarlar()
     a = dict(eski)
-    for k in ("baslik", "alt_baslik", "frekans", "ust_metin", "alt_metin"):
+    for k in ("baslik", "alt_baslik", "frekans", "ust_metin", "alt_metin", "arsiv_ad"):
         if k in j:
             a[k] = str(j[k])[:4000]
     if j.get("tema") in afocms.TEMALAR:

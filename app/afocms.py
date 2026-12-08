@@ -60,6 +60,7 @@ VARSAYILAN = {
     "ust_metin": "",
     "alt_metin": "",
     "arsiv_yol": "gunluk",
+    "arsiv_ad": "Günlük",
     "defter_yol": "defter",
     "defter_limit": 100,
     "defter_aralik": 30,
@@ -320,7 +321,7 @@ def icerik_sayfasi(a, d, x):
     s = Sayfa(a)
     c = x.get("onbellek")
     s.p(f"#!c={int(c) if c not in (None, '') else 3600}")
-    kat = "Günlük" if x.get("tur") == "yazi" else (x.get("yol", "").split("/")[0] if "/" in x.get("yol", "") else x["baslik"][:20])
+    kat = (a.get("arsiv_ad") or "Günlük") if x.get("tur") == "yazi" else (x.get("yol", "").split("/")[0] if "/" in x.get("yol", "") else x["baslik"][:20])
     s.ust(kucuk=kat)
     s.acil()
     govde = icerik(x["id"]).get("govde", "")
@@ -365,7 +366,7 @@ def tasindi(a, x):
 def arsiv(a, d):
     s = Sayfa(a)
     s.p("#!c=300")
-    s.ust(kucuk="Günlük")
+    s.ust(kucuk=a.get("arsiv_ad") or "Günlük")
     s.acil()
     y = yazilar(d)
     try:
@@ -375,7 +376,7 @@ def arsiv(a, d):
     N = 25
     parca = y[(sf - 1) * N: sf * N]
     s.p("")
-    s.p(f"`F{s.t['b']}`!Günlük`!`f `F{s.t['z']}({len(y)} yazı)`f")
+    s.p(f"`F{s.t['b']}`!{a.get('arsiv_ad') or 'Günlük'}`!`f `F{s.t['z']}({len(y)} yazı)`f")
     if not y:
         s.p("")
         s.p("Henüz yazı yok.")
