@@ -6,7 +6,7 @@ ST = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(ST, "lib"))
 import afo
 P = print
-P("#!c=3600")
+P(f"#!c={afo.onbellek(3600)}")
 afo.ana("Hakkında")
 afo.metin("🛰️ Afo Node, Karahallı'da 7/24 açık bir Reticulum node'u. İnternet olmasa da LoRa üzerinden ulaşılabilir.")
 P("")

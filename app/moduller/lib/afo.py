@@ -132,6 +132,13 @@ def menu(aktif="", yaz=print):
         yaz("`[Ana menü`:/page/index.mu]")
 
 
+def onbellek(c):
+    try:
+        return _cms.onbellek(c) if _cms else c
+    except Exception:
+        return c
+
+
 def yasla(metin_, w=None):
     return textwrap.wrap(metin_, w or W)
 

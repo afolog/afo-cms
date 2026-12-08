@@ -423,7 +423,7 @@ def icerik_kaydet():
         if k["id"] != id_ and (k["yol"] == yol):
             return jsonify(hata=f"'{yol}.mu' başka bir içerikte kullanılıyor"), 409
     if stub_mu(yol) is False:
-        return jsonify(hata=f"'{yol}.mu' adında CMS dışı bir sayfa var (Dosyalar sekmesi)"), 409
+        return jsonify(hata=f"'{yol}.mu' adında CMS dışı bir sayfa var (Diğer sayfalar sekmesi)"), 409
     tarih = str(j.get("tarih") or time.strftime("%Y-%m-%dT%H:%M"))[:16]
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", tarih):
         return jsonify(hata="Tarih biçimi hatalı"), 400

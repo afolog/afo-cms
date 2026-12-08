@@ -143,6 +143,14 @@ def link(yol):
 CIZGI = 28  # Columba micron ayraç çizgisini (-) çizmiyor; ortalı sabit çizgi
 
 
+def onbellek(c):
+    """Acil yayın açıkken telefon önbelleğini kısalt: bant her sayfada hemen görünsün/kalksın."""
+    ac = ayarlar().get("acil") or {}
+    if ac.get("aktif") and ac.get("her_sayfa", True):
+        return min(int(c), 60)
+    return int(c)
+
+
 def link_araligi(satirlar):
     """Art arda iki link satırı arasına boş satır koyar (telefonda dokunması kolay olsun)."""
     out, onceki = [], False
@@ -250,6 +258,7 @@ class Sayfa:
         if self.a.get("alt_metin"):
             self.p("`a" + sar_govde(self.a["alt_metin"], self.W))
             self.p("``")
+            self.p("<")
         elif self.a.get("alt_baslik"):
             self.p(f"`c`F{sk}{self.a['baslik']} · {self.a['alt_baslik']}`f")
         self.p("`a")
@@ -355,6 +364,7 @@ def ana_sayfa(a, d):
         s.p("")
         s.p(sar_govde(a["ust_metin"], s.W))
         s.p("``")
+        s.p("<")
     son = yazilar(d)[: int(a.get("son_yazi") or 0)]
     if son:
         s.p("")
@@ -382,7 +392,7 @@ def ana_sayfa(a, d):
 def icerik_sayfasi(a, d, x):
     s = Sayfa(a)
     c = x.get("onbellek")
-    s.p(f"#!c={int(c) if c not in (None, '') else 3600}")
+    s.p(f"#!c={onbellek(int(c) if c not in (None, '') else 3600)}")
     kat = "Yazılar" if x.get("tur") == "yazi" else (x.get("yol", "").split("/")[0] if "/" in x.get("yol", "") else x["baslik"][:20])
     s.ust(kucuk=kat)
     s.acil()
@@ -394,6 +404,7 @@ def icerik_sayfasi(a, d, x):
     s.p("")
     s.p(sar_govde(govde.rstrip("\n"), s.W))
     s.p("``")
+    s.p("<")
     s.p("`a")
     if x.get("tur") == "yazi":
         y = yazilar(d)
@@ -428,7 +439,7 @@ def tasindi(a, x):
 
 def tum_yazilar(a, d):
     s = Sayfa(a)
-    s.p("#!c=300")
+    s.p(f"#!c={onbellek(300)}")
     s.ust(kucuk="Yazılar")
     s.acil()
     y = yazilar(d)

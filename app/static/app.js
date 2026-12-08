@@ -327,7 +327,7 @@ async function editor(x) {
   <div class="ust"><h2>${yeni ? (tur === "yazi" ? "Yeni yazı" : "Yeni sayfa") : "Düzenle"}</h2>
     <div class="satir dar eylem" style="flex:0;flex-wrap:nowrap">
       <button id="geri" class="ince">‹ Liste</button>
-      ${yeni ? "" : `<button id="tam" class="ince">Gerçek sayfa</button><button id="surum" class="ince">Sürümler (${veri.surumler.length})</button><button id="sil" class="ince tehlike">Sil</button>`}
+      ${yeni ? "" : `${veri.durum === "yayinda" ? '<button id="tam" class="ince">Gerçek sayfa</button>' : ""}<button id="surum" class="ince">Sürümler (${veri.surumler.length})</button><button id="sil" class="ince tehlike">Sil</button>`}
       <button id="kaydet" class="ana">Kaydet</button></div></div>
   <div class="kart">
     <label>Başlık</label><input id="fB" value="${esc(veri.baslik)}" placeholder="Başlık" maxlength="120">
@@ -416,7 +416,7 @@ async function editor(x) {
       if (!confirm(`"${veri.baslik}" silinsin mi? (yedeği cms/yedek'te kalır)`)) return;
       try { await api("/api/icerik/" + veri.id, undefined, "DELETE"); kirli = false; await yenile(); bildir("Silindi"); sekme(tur === "yazi" ? "yazilar" : "sayfalar"); } catch (e) { hataYakala(e); }
     };
-    $("#tam").onclick = () => tamOnizle(veri.yol);
+    if ($("#tam")) $("#tam").onclick = () => tamOnizle(veri.yol);
     $("#surum").onclick = () => modal(`<h2>Önceki sürümler</h2><div class="liste">${veri.surumler.map(s => `<div class="oge" data-s="${s}"><div class="b"><b>${s.slice(6, 8)}.${s.slice(4, 6)}.${s.slice(0, 4)} ${s.slice(9, 11)}:${s.slice(11, 13)}</b></div><button class="ince">Editöre al</button></div>`).join("") || "Kayıt yok."}</div>
       <div class="ipucu">Editöre alınan sürüm Kaydet'e basınca yayınlanır.</div>`, k => {
       $$(".oge", k).forEach(o => o.onclick = async () => {
