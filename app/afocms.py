@@ -14,6 +14,21 @@ ONIZLE = bool(os.environ.get("AFOCMS_ONIZLE"))
 NB = "\u00a0"
 
 
+def genislik(s):
+    import unicodedata
+    n = 0
+    for ch in str(s):
+        o = ord(ch)
+        if o in (0xFE0F, 0x200D) or unicodedata.combining(ch):
+            continue
+        n += 2 if (unicodedata.east_asian_width(ch) in ("W", "F") or o >= 0x1F000) else 1
+    return n
+
+
+def doldur(s, w):
+    return s + NB * max(0, w - genislik(s))
+
+
 def buyuk(s):
     return str(s).replace("i", "İ").replace("ı", "I").upper()
 
@@ -145,10 +160,10 @@ class Sayfa:
             zt = time.localtime(ac["zaman"])
             zaman = f" {zt.tm_mday:02d}.{zt.tm_mon:02d} {zt.tm_hour:02d}:{zt.tm_min:02d}"
         self.p("")
-        self.p(f"`B{bg}`F{fg}`!" + f" ⚠ {ad}{zaman}".ljust(self.W) + "`!")
+        self.p(f"`B{bg}`F{fg}`!" + doldur(f" ⚠ {ad}{zaman}", self.W) + "`!")
         for par in str(ac["metin"]).replace("`", "'").splitlines():
-            for s in (textwrap.wrap(par, self.W - 2) or [""]):
-                self.p((" " + s).ljust(self.W))
+            for s in (textwrap.wrap(par, self.W - 3) or [""]):
+                self.p(doldur(" " + s, self.W))
         self.p("`b`f")
 
     def ust(self, kucuk=None):
@@ -167,7 +182,7 @@ class Sayfa:
         self.p(f"`F{self.t['s']}" + "-" * self.W + "`f")
         if geri:
             self.p("")
-            self.p(f"`F{self.t['v']}`[« Ana menü`:/page/index.mu]`f")
+            self.p(f"`F{self.t['s']}«`f `F{self.t['v']}`[Ana menü`:/page/index.mu]`f")
         if self.a.get("alt_metin"):
             self.p("")
             self.p(self.a["alt_metin"])
@@ -271,14 +286,14 @@ def ana_sayfa(a, d):
             s.p(f"`F{sk}{tarih_kisa(x['tarih'])}`f `F{v}`_`[{etiket(x['baslik'])}`{link(x['yol'])}]`_`f")
             if a.get("menu_aralik"):
                 s.p("")
-        s.p(f"`F{sk}`[» Tüm yazılar`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
+        s.p(f"`F{sk}»`f `F{v}`[Tüm yazılar`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
     menu = a.get("menu") or []
     if menu:
         s.p("")
         s.p(f"`F{b}`!:: ANA MENÜ ::`!`f")
         s.p("")
         for i, m in enumerate(menu, 1):
-            s.p(f"`F{s.t['y']}`[» {etiket(m.get('etiket', '?'))}`{m.get('hedef', ':/page/index.mu')}]`f")
+            s.p(f"`F{s.t['s']}»`f `F{s.t['y']}`[{etiket(m.get('etiket', '?'))}`{m.get('hedef', ':/page/index.mu')}]`f")
             if a.get("menu_aralik"):
                 s.p("")
     s.alt(geri=False)
