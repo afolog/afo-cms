@@ -235,6 +235,12 @@ def ilk_kurulum():
     for x in dizin():
         if x.get("durum") == "yayinda" and not os.path.exists(mu(x["yol"])):
             stub_yaz(x["yol"])
+    # Paketler sayfası bir kez menüye eklenir (sonra çıkarılırsa geri gelmez)
+    if not a.get("paket_menude_eklendi"):
+        if not any(m.get("hedef") == ":/page/paket.mu" for m in a.get("menu", [])):
+            a.setdefault("menu", []).append({"etiket": "Paketler", "hedef": ":/page/paket.mu"})
+        a["paket_menude_eklendi"] = True
+        yaz(os.path.join(CMS, "site.json"), a)
 
 
 # ---------------- yetki ----------------
