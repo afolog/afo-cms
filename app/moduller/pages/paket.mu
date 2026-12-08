@@ -78,22 +78,28 @@ P("#!c=0")
 afo.ana("Paketler")
 
 tur, arayuz, bps = baglanti()
-try:
-    lora_kb = int(afo._cms.ayarlar().get("paket_lora_kb", 200)) if afo._cms else 200
-except Exception:
-    lora_kb = 200
-sinir = lora_kb * 1024
+rid = os.environ.get("remote_identity", "")
+import paket_izin
+izin = paket_izin.oku().get(rid) if rid else None
+if tur == "hizli" and rid:
+    izin = paket_izin.ver(rid, "hizli", 30 * 60)
+elif tur != "hizli" and izin and izin.get("tur") == "hizli":
+    paket_izin.al(rid, "hizli")          # Wi-Fi'den LoRa'ya geçti
+    izin = None
+acik = bool(izin)
 
-if tur == "hizli":
+if izin and izin.get("tur") == "yonetici":
+    P(f"🔑 `F{afo.YESIL}`!Yönetici izni`!`f `F{afo.SOLUK}{time.strftime('%H:%M', time.localtime(izin['bitis']))}'e kadar`f")
+    afo.soluk("LoRa'dan da indirebilirsin; büyük dosya kanalı saatlerce meşgul eder.")
+elif tur == "hizli":
     P(f"⚡ `F{afo.YESIL}`!Hızlı bağlantı`!`f `F{afo.SOLUK}(Wi-Fi / TCP)`f")
-    P(f"`F{afo.SOLUK}Tüm dosyalar indirilebilir.`f")
+    afo.soluk("Tüm dosyalar indirilebilir.")
 elif tur == "lora":
-    P(f"🐢 `F{afo.KEHRIBAR}`!LoRa bağlantısı`!`f `F{afo.SOLUK}(yavaş)`f")
-    afo.soluk(f"Sadece {lora_kb} KB altı dosyalar açık. Büyükleri Wi-Fi'de indir.")
+    P(f"🐢 `F{afo.KEHRIBAR}`!LoRa bağlantısı`!`f")
+    afo.soluk("LoRa'dan indirme kapalı; kanal saatlerce dolar. Wi-Fi'de ya da telefondan telefona (Quick Share) al.")
 else:
     P(f"❔ `F{afo.KEHRIBAR}`!Bağlantın bilinmiyor`!`f")
-    afo.soluk("Parmak izi düğmesiyle kimliğini gönderip yenile; "
-              f"o zamana kadar sadece {lora_kb} KB altı dosyalar açık.")
+    afo.soluk("Wi-Fi'deysen parmak izi düğmesiyle kimliğini gönderip yenile; indirme açılır.")
 P("")
 
 d = {}
@@ -113,13 +119,13 @@ w = max(12, afo.W - 14)
 def dosya_yaz(id_, x, surum):
     et = kisalt(x["ad"], surum, w)
     yol = f":/file/paketler/{id_}/{x['ad']}"
-    if tur == "hizli" or x["boyut"] <= sinir:
+    if acik:
         ek = f" · {sure(x['boyut'], bps)}" if tur != "hizli" else ""
         P(f"`F{afo.YESIL}`[⬇ {et}`{yol}]`f")
         P(f"`F{afo.SOLUK}   {boyut(x['boyut'])}{ek}`f")
     else:
-        P(f"`F{afo.SOLUK}🔒 {et.replace('.', chr(0x2024))}`f")  # nokta yerine ․ : Columba adres sanıp link yapmasın
-        P(f"`F{afo.SOLUK}   {boyut(x['boyut'])} · LoRa'da {sure(x['boyut'], bps)}`f")
+        P(f"`F{afo.SOLUK}📄 {et.replace('.', chr(0x2024))}`f")  # nokta yerine ․ : Columba adres sanıp link yapmasın
+        P(f"`F{afo.SOLUK}   {boyut(x['boyut'])}`f")
     P("")
 
 

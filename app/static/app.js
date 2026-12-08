@@ -573,9 +573,9 @@ async function paketSekme() {
   ${c.durum ? `<div class="kart ipucu" style="margin-top:0">⏳ ${esc(c.simdi)}</div>` : ""}
   <div class="kart"><div class="satir">
     <div><label>Otomatik kontrol (saatte bir)</label><input type="number" id="pA" min="1" max="720" value="${a.paket_aralik ?? 24}"></div>
-    <div><label>LoRa'da açık dosya sınırı (KB)</label><input type="number" id="pL" min="0" value="${a.paket_lora_kb ?? 200}"></div>
+    <div><label>LoRa indirme izni (saat)</label><input type="number" id="pL" min="1" max="24" value="${a.paket_izin_saat ?? 3}"></div>
     <div class="dar"><button class="ince" id="pAK">Kaydet</button></div></div>
-    <div class="ipucu">Son kontrol: ${p.son ? new Date(p.son * 1000).toLocaleString("tr-TR") : "henüz yok"} · Herkese açık indirme sayfası: <a href="/indir" target="_blank">/indir</a> · Node'da: <code>paket.mu</code> ve <code>kurulum.mu</code></div></div>
+    <div class="ipucu">Son kontrol: ${p.son ? new Date(p.son * 1000).toLocaleString("tr-TR") : "henüz yok"} · Herkese açık indirme sayfası: <a href="/indir" target="_blank">/indir</a> · Node'da: <code>paket.mu</code> ve <code>kurulum.mu</code> · Node'dan indirme: Wi-Fi/TCP'den serbest, LoRa'dan sadece yönetim sayfasında şifreyle</div></div>
   ${p.linux ? `<div class="kart pklx"><div class="pkb"><div><b>🐧 Linux kurulum paketi</b> <span class="rozet yayin">${esc(p.linux.surum || "")}</span></div></div>
     ${(p.linux.dosyalar || []).map(x => `<div class="pdos"><a href="/paket/linux/${encodeURIComponent(x.ad)}">${esc(x.ad)}</a><small>${mb(x.boyut)}</small></div>`).join("")}
     <div class="ipucu">rns + lxmf + nomadnet ve bağımlılıkları, kurulum betiğiyle. Rehber: <a href="/indir#linux" target="_blank">/indir</a> · node'da <code>kurulum.mu</code></div></div>` : ""}
@@ -584,13 +584,13 @@ async function paketSekme() {
       ${k.surum ? `<span class="rozet yayin">${esc(k.surum)}${k.beta && !String(k.surum).toLowerCase().includes("beta") ? " beta" : ""}</span>` : ""} <small style="color:var(--soluk)">${esc(k.tarih || "")}</small></div>
       <div class="sag"><label class="kucuk"><input type="checkbox" class="pAc" ${k.acik ? "checked" : ""}> açık</label><button class="ince pD">Düzenle</button></div></div>
     ${k.hata ? `<div class="hata">${esc(k.hata)}</div>` : ""}
-    ${(k.dosyalar || []).map(x => `<div class="pdos"><a href="/paket/${encodeURIComponent(k.id)}/${encodeURIComponent(x.ad)}">${esc(x.ad)}</a><small>${mb(x.boyut)}${x.boyut <= (a.paket_lora_kb ?? 200) * 1024 ? " · LoRa ✓" : ""}</small></div>`).join("") || (k.acik ? '<div class="ipucu">Henüz indirilmedi.</div>' : "")}
+    ${(k.dosyalar || []).map(x => `<div class="pdos"><a href="/paket/${encodeURIComponent(k.id)}/${encodeURIComponent(x.ad)}">${esc(x.ad)}</a><small>${mb(x.boyut)}</small></div>`).join("") || (k.acik ? '<div class="ipucu">Henüz indirilmedi.</div>' : "")}
   </div>`).join("")}
   <details class="kart"><summary>Linux paketinin bağımlılıkları (${p.kaynaklar.filter(k => k.grup === "linux").length})</summary>
     ${p.kaynaklar.filter(k => k.grup === "linux").map(k => `<div class="pdos"><span>${esc(k.ad)} ${esc(k.surum || "")}</span><small>${(k.dosyalar || []).map(x => mb(x.boyut)).join(", ") || (k.hata ? "hata" : "—")}</small></div>`).join("")}</details>`;
   $("#pK").onclick = async () => { try { await api("/api/paketler/kontrol", {}); setTimeout(paketSekme, 800); } catch (e) { hataYakala(e); } };
   $("#pAK").onclick = async () => {
-    try { await api("/api/ayarlar", { paket_aralik: +$("#pA").value, paket_lora_kb: +$("#pL").value }); await yenile(); bildir("Kaydedildi"); paketSekme(); } catch (e) { hataYakala(e); }
+    try { await api("/api/ayarlar", { paket_aralik: +$("#pA").value, paket_izin_saat: +$("#pL").value }); await yenile(); bildir("Kaydedildi"); paketSekme(); } catch (e) { hataYakala(e); }
   };
   $("#pE").onclick = () => paketDuzenle({ tur: "github", acik: true });
   $$(".pk").forEach(el => {

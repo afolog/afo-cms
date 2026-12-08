@@ -177,6 +177,8 @@ def kaynak_isle(k):
             x["sha256"] = _indir(x["url"], p, x["boyut"], x["sha256"])
         tut.append(x["ad"])
     for f in os.listdir(klasor):      # eski sürüm dosyaları
+        if f.endswith(".allowed"):
+            continue
         if f not in tut:
             try:
                 os.remove(os.path.join(klasor, f))
@@ -256,6 +258,35 @@ def linux_paketi():
                     dosyalar=[{"ad": ad, "boyut": os.path.getsize(hedef), "sha256": ""}], hata="", kontrol=int(time.time()))
 
 
+IZIN_BETIK = os.path.join(DATA, "lib", "paket_izin.py")
+
+
+def izin_baglari():
+    """Her paket dosyasının yanına <dosya>.allowed → lib/paket_izin.py bağı.
+    NomadNet bu betiği çalıştırıp sadece izinli kimliklere dosyayı verir."""
+    if not os.path.isdir(KOK):
+        return
+    for kok, _, fs in os.walk(KOK):
+        for f in fs:
+            p = os.path.join(kok, f)
+            if f.endswith(".allowed"):
+                if not os.path.exists(p[:-8]):
+                    os.remove(p)
+                continue
+            if f.endswith(".part"):
+                continue
+            a = p + ".allowed"
+            hedef = os.path.relpath(IZIN_BETIK, kok)
+            if os.path.islink(a) and os.readlink(a) == hedef:
+                continue
+            try:
+                if os.path.lexists(a):
+                    os.remove(a)
+                os.symlink(hedef, a)
+            except OSError:
+                pass
+
+
 def kontrol(sadece=None):
     """Tüm açık kaynakları kontrol et (ya da tek birini)."""
     if not _kilit.acquire(blocking=False):
@@ -291,6 +322,7 @@ def kontrol(sadece=None):
             linux_paketi()
         except Exception as e:
             _durum_guncelle("linux", hata=str(e)[:200])
+        izin_baglari()
         return True
     finally:
         _calisiyor.update(durum=False, simdi="")
@@ -316,6 +348,8 @@ def toplam():
     n = 0
     for kok, _, fs in os.walk(KOK):
         for f in fs:
+            if f.endswith(".allowed"):
+                continue
             try:
                 n += os.path.getsize(os.path.join(kok, f))
             except OSError:

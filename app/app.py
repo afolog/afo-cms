@@ -178,7 +178,7 @@ def moduller_kur():
             with open(tmp, "w", encoding="utf-8") as fh:
                 fh.write(yeni)
             os.replace(tmp, dst)
-            if alt == "pages":
+            if alt == "pages" or yeni.startswith("#!"):
                 os.chmod(dst, 0o755)
 
 
@@ -256,6 +256,11 @@ def ilk_kurulum():
             yaz(os.path.join(CMS, "site.json"), a)
         except Exception as e:
             print("acil rehber:", e, flush=True)
+    try:
+        import paket as _pk
+        _pk.izin_baglari()
+    except Exception as e:
+        print("paket izin bağları:", e, flush=True)
     # Paketler sayfası bir kez menüye eklenir (sonra çıkarılırsa geri gelmez)
     if not a.get("paket_menude_eklendi"):
         if not any(m.get("hedef") == ":/page/paket.mu" for m in a.get("menu", [])):
@@ -539,7 +544,7 @@ def ayar_kaydet():
     if j.get("tema") in afocms.TEMALAR:
         a["tema"] = j["tema"]
     for k, lo, hi in (("genislik", 28, 80), ("son_yazi", 0, 20), ("defter_limit", 10, 1000), ("defter_aralik", 0, 3600),
-                     ("paket_aralik", 1, 720), ("paket_lora_kb", 0, 100000)):
+                     ("paket_aralik", 1, 720), ("paket_izin_saat", 1, 24)):
         if k in j:
             try:
                 a[k] = max(lo, min(hi, int(j[k])))

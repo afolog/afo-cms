@@ -62,7 +62,7 @@ VARSAYILAN = {
     "yazilar_yol": "yazilar",
     "defter_yol": "defter",
     "paket_aralik": 24,
-    "paket_lora_kb": 200,
+    "paket_izin_saat": 3,
     "defter_limit": 100,
     "defter_aralik": 30,
     "yonetim_yol": "yonetim",
@@ -649,6 +649,53 @@ def hizli_yazi(a, baslik, metin):
     return yol
 
 
+def _paket_izin():
+    sys.path.insert(0, os.path.join(STORAGE, "lib"))
+    import paket_izin
+    return paket_izin
+
+
+def paket_bolumu(s, a, ben):
+    """Yönetim sayfasında: LoRa'dan da paket indirme izni (şifreli giriş + kimlik)."""
+    v, b, z = s.t["v"], s.t["b"], s.t["z"]
+    s.p(f"`F{b}`!📦 PAKET İNDİRME`!`f")
+    rid = os.environ.get("remote_identity", "")
+    try:
+        izin = _paket_izin().oku().get(rid) if rid else None
+    except Exception:
+        izin = None
+    if not rid:
+        s.p(f"`F{z}İzin için parmak izi düğmesiyle kimliğini gönderip yenile.`f")
+        s.p("")
+        return
+    if not (izin and izin.get("tur") == "yonetici"):
+        saat = float(a.get("paket_izin_saat") or 3)
+        s.p(f"`F{z}LoRa'dan da indirebilmek için {saat:g} saatlik izin al. Büyük dosya kanalı saatlerce meşgul eder.`f")
+        s.p(f"`F{v}`[» İndirme izni al ({saat:g} sa)`{ben}`islem=paket_izin]`f")
+        s.p("")
+        return
+    s.p(f"`F{v}İzin {time.strftime('%H:%M', time.localtime(izin['bitis']))}'e kadar açık.`f")
+    durum_ = oku(os.path.join(CMS, "paketler.json"), {}) or {}
+    kaynak = oku(os.path.join(CMS, "paket-kaynak.json"), []) or []
+    ad = {k["id"]: k.get("ad", k["id"]) for k in kaynak}
+    ad["linux"] = "Linux kurulum paketi"
+    for id_ in ["linux"] + [k["id"] for k in kaynak if k.get("acik") and k.get("grup") != "linux"]:
+        fs = (durum_.get("k", {}).get(id_) or {}).get("dosyalar") or []
+        if not fs:
+            continue
+        s.p(f"`F{z}{ad.get(id_, id_)}`f")
+        for x in fs:
+            n = x["boyut"]
+            sn = n / 300
+            sure = f"~{round(sn / 60)} dk" if sn < 5400 else f"~{sn / 3600:.0f} sa"
+            boy = f"{n / 1048576:.1f} MB" if n >= 1048576 else f"{max(1, n // 1024)} KB"
+            s.p(f"`F{v}`[⬇ {x['ad'][:s.W - 2].replace('`', '')}`:/file/paketler/{id_}/{x['ad']}]`f")
+            s.p(f"`F{z}   {boy} · LoRa'da {sure}`f")
+    s.p("")
+    s.p(f"`Ff66`[» İzni kapat`{ben}`islem=paket_kapat]`f")
+    s.p("")
+
+
 def yonetim(a):
     s = Sayfa(a)
     s.p("#!c=0")
@@ -721,6 +768,18 @@ def yonetim(a):
                 with open(SAYAC, "w") as f:
                     f.write("0")
                 mesaj = f"`F{v}Ziyaret sayacı sıfırlandı.`f"
+            elif islem in ("paket_izin", "paket_kapat"):
+                pi = _paket_izin()
+                rid = E("remote_identity", "")
+                if not rid:
+                    mesaj = "`Ff80Önce parmak izi düğmesiyle kimliğini gönder.`f"
+                elif islem == "paket_izin":
+                    saat = float(a.get("paket_izin_saat") or 3)
+                    pi.ver(rid, "yonetici", int(saat * 3600))
+                    mesaj = f"`F{v}Paket indirme izni: {saat:g} saat.`f"
+                else:
+                    pi.al(rid)
+                    mesaj = f"`F{v}Paket izni kapatıldı.`f"
             elif islem == "dsil":
                 kayit = oku(DEFTER, []) or []
                 i, t = int(E("var_i", "-1")), E("var_t", "")
@@ -770,6 +829,7 @@ def yonetim(a):
     s.p(f"Ziyaret sayacı: `!#{n}`!")
     s.p(f"`Ff66`[» Sayacı sıfırla`{ben}`islem=sayac]`f")
     s.p("")
+    paket_bolumu(s, a, ben)
     kayit = oku(DEFTER, []) or []
     s.p(f"`F{b}`!📖 DEFTER (son 5)`!`f")
     for i, k in enumerate(kayit[:5]):

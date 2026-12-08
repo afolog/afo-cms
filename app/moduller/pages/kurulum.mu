@@ -25,7 +25,12 @@ def sure(n):
     return f"~{int(s)} sn" if s < 90 else f"~{round(s / 60)} dk" if s < 5400 else f"~{s / 3600:.0f} sa"
 
 
-P("#!c=300")
+P("#!c=0")
+try:
+    import paket_izin
+    izinli = bool(paket_izin.oku().get(os.environ.get("remote_identity", "")))
+except Exception:
+    izinli = False
 afo.ana("Linux kurulum", "kurulum")
 afo.soluk("Uzun komutlar sağa kayabilir; kopyalarken tamamını seç.")
 for tur, x in REHBER:
@@ -46,8 +51,13 @@ for tur, x in REHBER:
         if not fs:
             P(f"`F{afo.SOLUK}(dosya henüz inmedi)`f")
         for f in fs:
-            P(f"`F{afo.YESIL}`[⬇ {f['ad'][:afo.W - 2]}`:/file/paketler/{x}/{f['ad']}]`f")
-            P(f"`F{afo.SOLUK}{NB * 3}{boyut(f['boyut'])} · LoRa'da {sure(f['boyut'])}`f")
+            if izinli:
+                P(f"`F{afo.YESIL}`[⬇ {f['ad'][:afo.W - 2]}`:/file/paketler/{x}/{f['ad']}]`f")
+            else:
+                P(f"`F{afo.SOLUK}📄 {f['ad'][:afo.W - 2].replace('.', chr(0x2024))}`f")
+            P(f"`F{afo.SOLUK}{NB * 3}{boyut(f['boyut'])}`f")
+        if fs and not izinli:
+            afo.soluk("İndirmek için Paketler sayfasını Wi-Fi'den kimliğinle aç.")
 P("")
 P(f"📦 `F{afo.YESIL}`[Tüm paketler`:/page/paket.mu]`f")
 afo.menu("kurulum")
