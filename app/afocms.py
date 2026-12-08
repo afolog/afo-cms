@@ -303,7 +303,7 @@ def ana_sayfa(a, d):
             s.p(f"`F{sk}{tarih_kisa(x['tarih'])}`f `F{v}`_`[{etiket(x['baslik'])}`{link(x['yol'])}]`_`f")
             if a.get("menu_aralik"):
                 s.p("")
-        s.p(f"`F{sk}»`f `F{v}`[Tüm yazılar`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
+        s.p(f"`F{sk}»`f `F{v}`[Tüm {etiket((a.get('arsiv_ad') or 'Günlük').lower())}`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
     menu = a.get("menu") or []
     if menu:
         s.p("")
@@ -345,7 +345,7 @@ def icerik_sayfasi(a, d, x):
             if i > 0:
                 s.p(f"`r`F{s.t['v']}`[{etiket(y[i-1]['baslik'])} »`{link(y[i-1]['yol'])}]`f")
                 s.p("`a")
-            s.p(f"`c`F{s.t['v']}`[≡ Arşiv`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
+            s.p(f"`c`F{s.t['v']}`[≡ {etiket(a.get('arsiv_ad') or 'Arşiv')}`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
             s.p("`a")
     s.alt()
     s.bas()
