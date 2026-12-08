@@ -69,6 +69,7 @@ h2{margin:0;font-size:18px}
 .menu-sat.tasiniyor{opacity:.6;border-color:var(--vurgu)}
 details.ayrinti{margin-top:10px}
 details.ayrinti summary{cursor:pointer;color:var(--soluk);font-size:13px;padding:4px 0}
+select.h.kayip{border-color:#a33;color:#f88}
 .diger{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .defter .not{padding:10px;border-bottom:1px solid var(--cizgi);display:flex;gap:10px}
 .defter .not .b{flex:1}

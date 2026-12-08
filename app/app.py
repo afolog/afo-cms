@@ -183,6 +183,16 @@ def ilk_kurulum():
     for e in ("gunluk", "gundem"):
         if e != a.get("yazilar_yol") and stub_mu(e):
             stub_sil(e)
+    yh = f":/page/{a.get('yazilar_yol', 'yazilar')}.mu"
+    if any(m.get("hedef") in (":/page/gunluk.mu", ":/page/gundem.mu") for m in a.get("menu", [])):
+        yeni, gor = [], set()
+        for m in a["menu"]:
+            if m.get("hedef") in (":/page/gunluk.mu", ":/page/gundem.mu"):
+                m = {"etiket": "Yazılar", "hedef": yh}
+            if m["hedef"] not in gor:
+                gor.add(m["hedef"]); yeni.append(m)
+        a["menu"] = yeni
+        yaz(os.path.join(CMS, "site.json"), a)
     for y in ozel_yollar(a):
         if stub_mu(y) is False:      # var ama CMS dosyası değil -> yedekle
             yedekle(mu(y))

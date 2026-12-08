@@ -461,18 +461,28 @@ function anaSekme() {
   </div>
   <div class="kart"><div class="ust"><h2 style="font-size:15px">Menü</h2><button id="mEkle" class="ince">+ Öğe</button></div><div id="menuL"></div>
     <datalist id="hedefL">${tumSayfalar().map(h => `<option value="${esc(h)}">`).join("")}</datalist>
-    <div class="ipucu">Hedef: <code>:/page/hava.mu</code> gibi. Başka node için <code>HASH:/page/index.mu</code>.</div></div>
+    <div class="ipucu">Sırayı ⠿ ile sürükle. Adı istediğin gibi yaz, sayfayı listeden seç.</div></div>
   <div class="kart"><label>Menü üstü metin (micron, isteğe bağlı)</label><textarea id="aU" rows="4">${esc(a.ust_metin)}</textarea>
     <label>Alt bilgi (her sayfanın en altı)</label><textarea id="aL" rows="3">${esc(a.alt_metin)}</textarea></div>`;
+  const secenekler = () => {
+    const l = D.dizin.filter(x => x.durum === "yayinda").map(x => [":/page/" + x.yol + ".mu", x.baslik]);
+    const ozel = [[":/page/" + (D.ayarlar.yazilar_yol || "yazilar") + ".mu", "Tüm yazılar"], [":/page/" + (D.ayarlar.defter_yol || "defter") + ".mu", "Ziyaretçi defteri"]];
+    const eski = D.dosyalar.filter(f => !f.cms && f.yol.endsWith(".mu") && !/\.(yedek|logolu|bak|eski)/.test(f.yol) && f.yol !== "index.mu").map(f => [":/page/" + f.yol, f.yol.replace(/\.mu$/, "")]);
+    return [...ozel, ...l, ...eski];
+  };
+  const hedefSec = h => {
+    const l = secenekler(), var_ = l.some(x => x[0] === h);
+    return `<select class="h${var_ ? "" : " kayip"}">${var_ ? "" : `<option value="${esc(h)}" selected>⚠ ${esc(h.replace(":/page/", "") || "sayfa seç")} (yok)</option>`}${l.map(x => `<option value="${esc(x[0])}"${x[0] === h ? " selected" : ""}>${esc(x[1])}</option>`).join("")}</select>`;
+  };
   const ciz = () => {
     $("#menuL").innerHTML = menu.map((m, i) => `<div class="menu-sat" data-i="${i}">
       <span class="tut" title="Sürükle">⠿</span>
-      <div class="alanlar"><input class="e" value="${esc(m.etiket)}" placeholder="Görünen ad"><input class="h" list="hedefL" value="${esc(m.hedef)}" placeholder=":/page/x.mu"></div>
+      <div class="alanlar"><input class="e" value="${esc(m.etiket)}" placeholder="Görünen ad">${hedefSec(m.hedef)}</div>
       <button class="ince sil" title="Kaldır">✕</button></div>`).join("") || '<div class="ipucu">Menü boş.</div>';
     $$(".menu-sat").forEach(r => {
       const i = +r.dataset.i;
       $(".e", r).oninput = e => menu[i].etiket = e.target.value;
-      $(".h", r).oninput = e => menu[i].hedef = e.target.value;
+      $(".h", r).onchange = e => { menu[i].hedef = e.target.value; if (!menu[i].etiket) { menu[i].etiket = e.target.selectedOptions[0].text; } ciz(); };
       $(".sil", r).onclick = () => { menu.splice(i, 1); ciz(); };
       $(".tut", r).addEventListener("pointerdown", e => surukle(e, r));
     });
@@ -493,7 +503,7 @@ function anaSekme() {
     tut.addEventListener("pointermove", hareket); tut.addEventListener("pointerup", birak); tut.addEventListener("pointercancel", birak);
   };
   ciz();
-  $("#mEkle").onclick = () => { menu.push({ etiket: "", hedef: "" }); ciz(); };
+  $("#mEkle").onclick = () => { const l = secenekler().find(x => !menu.some(m => m.hedef === x[0])); menu.push({ etiket: l ? l[1] : "", hedef: l ? l[0] : "" }); ciz(); };
   $("#kay").onclick = async () => {
     try {
       await api("/api/ayarlar", { baslik: $("#aB").value, alt_baslik: $("#aA").value, frekans: $("#aF").value, son_yazi: $("#aN").value, durum_goster: $("#aD").checked, menu_aralik: $("#aR").checked, menu, ust_metin: $("#aU").value, alt_metin: $("#aL").value });
