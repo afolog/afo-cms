@@ -120,6 +120,19 @@ def tarih_kisa(s):
     return f"{t.tm_mday:02d}.{t.tm_mon:02d}"
 
 
+def sar_govde(metin, W):
+    """Columba uzun satırları kaydırmıyor; düz metin satırlarını W'ye sarar.
+    Link/form içeren, başlık/ayraç/yorum satırlarına ve `= bloklarına dokunmaz."""
+    out, lit = [], False
+    for l in metin.split("\n"):
+        if l.strip() == "`=":
+            lit = not lit; out.append(l); continue
+        if lit or len(l) <= W or l[:1] in (">", "-", "#") or "`[" in l or "`<" in l or "`(" in l:
+            out.append(l); continue
+        out.extend(textwrap.wrap(l, W, break_long_words=False, break_on_hyphens=False) or [""])
+    return "\n".join(out)
+
+
 def link(yol):
     return f":/page/{yol}.mu"
 
@@ -188,7 +201,7 @@ class Sayfa:
             self.p(f"`F{self.t['s']}«`f `F{self.t['v']}`[Ana menü`:/page/index.mu]`f")
         if self.a.get("alt_metin"):
             self.p("")
-            self.p(self.a["alt_metin"])
+            self.p(sar_govde(self.a["alt_metin"], self.W))
             self.p("``")
         elif self.a.get("alt_baslik"):
             self.p("")
@@ -278,7 +291,7 @@ def ana_sayfa(a, d):
             s.p(f"`F{sk}SYS>`f `F{v}{ad}{NB * (9 - len(ad))}:`f `F{renk}{deg}`f")
     if a.get("ust_metin"):
         s.p("")
-        s.p(a["ust_metin"])
+        s.p(sar_govde(a["ust_metin"], s.W))
         s.p("``")
     son = yazilar(d)[: int(a.get("son_yazi") or 0)]
     if son:
@@ -316,7 +329,7 @@ def icerik_sayfasi(a, d, x):
     if x.get("tur") == "yazi":
         s.p(f"`F{s.t['z']}{tarih_uzun(x['tarih'])}`f")
     s.p("")
-    s.p(govde.rstrip("\n"))
+    s.p(sar_govde(govde.rstrip("\n"), s.W))
     s.p("``")
     s.p("`a")
     if x.get("tur") == "yazi":
@@ -597,6 +610,14 @@ def yonetim(a):
                     mesaj = f"`F{v}Yayında: /page/{yol}.mu (~1 dk)`f"
                 else:
                     mesaj = "`Ff80Başlık ve metin gerekli.`f"
+            elif islem == "ust":
+                st = ayarlar(); st["ust_metin"] = E("field_ust_metin", "").replace("`", "'").strip()[:500]
+                yaz_json(os.path.join(CMS, "site.json"), st); a = st; s.a = st
+                mesaj = f"`F{v}Ana sayfa metni güncellendi.`f"
+            elif islem == "sayac":
+                with open(SAYAC, "w") as f:
+                    f.write("0")
+                mesaj = f"`F{v}Ziyaret sayacı sıfırlandı.`f"
             elif islem == "dsil":
                 kayit = oku(DEFTER, []) or []
                 i, t = int(E("var_i", "-1")), E("var_t", "")
@@ -629,6 +650,22 @@ def yonetim(a):
     s.p(f"`B333`<{s.W - 4}|y_metin`>`b")
     s.p("")
     s.p(f"`F{v}`[» Günlüğe yayınla`{ben}`y_baslik|y_metin|islem=yazi]`f")
+    s.p("")
+    s.p(f"`F{b}`!:: ANA SAYFA ::`!`f")
+    if a.get("ust_metin"):
+        s.p(f"`F{z}Şu an: {a['ust_metin'][:80].replace('`', chr(39))}`f")
+    s.p("Menü üstü metin:")
+    s.p(f"`B333`<{s.W - 4}|ust_metin`>`b")
+    s.p("")
+    s.p(f"`F{v}`[» Metni kaydet`{ben}`ust_metin|islem=ust]`f")
+    s.p(f"`F{z}(boş kaydedersen metin kalkar)`f")
+    s.p("")
+    try:
+        n = int(open(SAYAC).read().strip() or 0)
+    except Exception:
+        n = 0
+    s.p(f"Ziyaret sayacı: `!#{n}`!")
+    s.p(f"`Ff66`[» Sayacı sıfırla`{ben}`islem=sayac]`f")
     s.p("")
     kayit = oku(DEFTER, []) or []
     s.p(f"`F{b}`!:: DEFTER (son 5) ::`!`f")

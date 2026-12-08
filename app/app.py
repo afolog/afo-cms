@@ -201,6 +201,19 @@ def sifre_dogru(s):
     return bool(SIFRE) and hmac.compare_digest(s, SIFRE)
 
 
+@app.post("/api/sayac")
+def sayac_ayarla():
+    if not session.get("ok"):
+        return jsonify(hata="Giriş gerekli"), 401
+    try:
+        n = max(0, int((request.json or {}).get("deger", 0)))
+    except Exception:
+        return jsonify(hata="Sayı gir"), 400
+    with open(os.path.join(DATA, "sayac.txt"), "w") as f:
+        f.write(str(n))
+    return jsonify(ok=True, sayac=n)
+
+
 @app.post("/api/yonetim-sifre")
 def yonetim_sifre():
     if not session.get("ok"):
@@ -290,7 +303,14 @@ def dosyalar():
 @giris_gerekli
 def durum():
     return jsonify(ayarlar=ayarlar(), dizin=dizin(), dosyalar=dosyalar(),
-                   yonetim_acik=os.path.exists(os.path.join(CMS, "yonetim-sifre.json")))
+                   yonetim_acik=os.path.exists(os.path.join(CMS, "yonetim-sifre.json")), sayac=sayac_oku())
+
+
+def sayac_oku():
+    try:
+        return int(open(os.path.join(DATA, "sayac.txt")).read().strip() or 0)
+    except Exception:
+        return 0
 
 
 @app.get("/api/icerik/<id_>")

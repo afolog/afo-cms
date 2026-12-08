@@ -436,6 +436,7 @@ function anaSekme() {
     </div>
     <div class="satir">
       <div><label>Son yazı sayısı</label><input type="number" id="aN" value="${a.son_yazi}" min="0" max="20"></div>
+      <div><label>Ziyaret sayacı</label><div class="satir" style="flex-wrap:nowrap"><input type="number" id="aS" value="${D.sayac ?? 0}" min="0"><button class="dar" id="aSk">Ayarla</button><button class="dar tehlike" id="aS0">Sıfırla</button></div></div>
       <div class="dar"><div class="secenek"><input type="checkbox" id="aD" ${a.durum_goster ? "checked" : ""}><span>SYS durum satırları</span></div></div>
       <div class="dar"><div class="secenek"><input type="checkbox" id="aR" ${a.menu_aralik ? "checked" : ""}><span>Linkler arası boşluk (dokunması kolay)</span></div></div>
     </div>
@@ -467,6 +468,9 @@ function anaSekme() {
     } catch (e) { hataYakala(e); }
   };
   $("#onz").onclick = () => tamOnizle("index");
+  const sayac = async n => { try { const r = await api("/api/sayac", { deger: n }); D.sayac = r.sayac; $("#aS").value = r.sayac; bildir("Sayaç: #" + r.sayac); } catch (e) { hataYakala(e); } };
+  $("#aSk").onclick = () => sayac($("#aS").value);
+  $("#aS0").onclick = () => confirm("Ziyaret sayacı sıfırlansın mı?") && sayac(0);
 }
 
 /* ---------------- acil ---------------- */
