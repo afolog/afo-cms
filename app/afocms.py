@@ -292,6 +292,20 @@ def internet_durum():
     return "ONLINE" if any(vals) else "OFFLINE"
 
 
+IZLENEN = ("hava", "piyasa", "deprem", "haber")
+
+
+def sayfa_acik(hedef):
+    """İnternete bağlı sayfanın verisi şu an çekilebiliyor mu (cache/saglik.json)."""
+    ad = str(hedef).split("/")[-1].replace(".mu", "")
+    if ad not in IZLENEN:
+        return True
+    d = oku(SAGLIK)
+    if not isinstance(d, dict) or time.time() - d.get("z", 0) > 1200:
+        return True
+    return d.get(ad, True)
+
+
 def sayac_artir():
     if ONIZLE:
         try:
@@ -355,7 +369,8 @@ def ana_sayfa(a, d):
         s.p(f"`F{b}`!🧭 MENÜ`!`f")
         s.p("")
         for i, m in enumerate(menu, 1):
-            s.p(f"{ikon(m)} `F{s.t['y']}`[{etiket(m.get('etiket', '?'))}`{m.get('hedef', ':/page/index.mu')}]`f")
+            ek = " `Ffa0📴 son veri`f" if not sayfa_acik(m.get("hedef", "")) else ""
+            s.p(f"{ikon(m)} `F{s.t['y']}`[{etiket(m.get('etiket', '?'))}`{m.get('hedef', ':/page/index.mu')}]`f{ek}")
             if a.get("menu_aralik"):
                 s.p("")
     s.alt(geri=False)

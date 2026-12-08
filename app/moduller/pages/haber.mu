@@ -74,7 +74,13 @@ if not isinstance(veri, dict):
             hata.append(ad)
     lst.sort(key=lambda x: x["z"], reverse=True)
     veri = {"l": lst[:TOPLAM], "h": hata, "s": time.strftime("%H:%M")}
-    if lst:
+    if not lst:
+        try:
+            veri = json.load(open(CACHE))
+            veri["eski"] = True
+        except Exception:
+            pass
+    elif lst:
         try:
             os.makedirs(os.path.dirname(CACHE), exist_ok=True)
             json.dump(veri, open(CACHE, "w"), ensure_ascii=False)
@@ -85,6 +91,8 @@ P = print
 P("#!c=0")
 afo.uyari("haber")
 afo.ana("Haberler", "haber")
+if veri.get("eski"):
+    P(f"`F{afo.KEHRIBAR}📴 Şu an çekilemedi, son kayıt gösteriliyor`f")
 P(f"`F{afo.SOLUK}🕒 Son başlıklar · {veri['s']}`f")
 P("")
 if not veri["l"]:
@@ -97,7 +105,7 @@ for h in veri["l"]:
         P(f"   `!{x}`!")
     P(f"   `F{afo.SOLUK}{h['k']} · {saat}`f  `F{afo.YESIL}`[Oku »`:/page/oku.mu`h={h['id']}]`f")
     P("")
-if veri.get("h"):
+if veri.get("h") and not veri.get("eski"):
     afo.metin("Alınamayan: " + ", ".join(veri["h"]), c=afo.KEHRIBAR)
 afo.yenile("haber")
 afo.menu("haber")
