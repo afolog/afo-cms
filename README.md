@@ -2,7 +2,7 @@
 
 Bir NomadNet node'unun sayfalarını tarayıcıdan yönetmek için küçük bir CMS (`rns.afo`).
 
-- Günlük yazıları (tarih elle seçilir, arşiv otomatik), sabit sayfalar
+- Yazılar (tarih elle seçilir, "Tüm yazılar" listesi otomatik), sabit sayfalar
 - Dosya adı ve klasör senin; ad değişince eski adrese "taşındı" sayfası kalır
 - Micron araç çubuğu, canlı önizleme (micron-parser-js), Markdown → micron çevirici
 - Sürüm geçmişi (son 20), silinenler `cms/yedek`'e gider

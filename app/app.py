@@ -63,7 +63,10 @@ def yaz(yol, veri):
 
 def ayarlar():
     a = json.loads(json.dumps(afocms.VARSAYILAN))
-    a.update(oku(os.path.join(CMS, "site.json"), {}) or {})
+    kayit = oku(os.path.join(CMS, "site.json"), {}) or {}
+    if "arsiv_yol" in kayit:
+        kayit.setdefault("yazilar_yol", kayit.pop("arsiv_yol"))
+    a.update(kayit)
     return a
 
 
@@ -116,7 +119,7 @@ def stub_sil(yol):
 
 def ozel_yollar(a=None):
     a = a or ayarlar()
-    return {"index", a.get("arsiv_yol", "yazilar"), a.get("defter_yol", "defter"), a.get("yonetim_yol", "yonetim")}
+    return {"index", a.get("yazilar_yol", "yazilar"), a.get("defter_yol", "defter"), a.get("yonetim_yol", "yonetim")}
 
 
 # ---------------- ilk kurulum ----------------
@@ -165,18 +168,20 @@ def ilk_kurulum():
     if not os.path.exists(os.path.join(CMS, "dizin.json")):
         yaz(os.path.join(CMS, "dizin.json"), [])
     a = ayarlar()
-    # geçiş: eski arşiv adları (gunluk/gundem) -> yazilar
-    if a.get("arsiv_yol") in ("gunluk", "gundem") and stub_mu("yazilar") is not False:
-        eskiy = a["arsiv_yol"]
+    # geçiş: eski ayar adı ve eski sayfa adları (gunluk/gundem) -> yazilar
+    if "arsiv_yol" in (oku(os.path.join(CMS, "site.json"), {}) or {}):
+        yaz(os.path.join(CMS, "site.json"), a)
+    if a.get("yazilar_yol") in ("gunluk", "gundem") and stub_mu("yazilar") is not False:
+        eskiy = a["yazilar_yol"]
         stub_sil(eskiy)
-        a["arsiv_yol"] = "yazilar"
+        a["yazilar_yol"] = "yazilar"
         a["menu"] = [{"etiket": "Yazılar", "hedef": ":/page/yazilar.mu"} if m.get("hedef") == f":/page/{eskiy}.mu" else m
                      for m in a.get("menu", [])]
         for k in ("arsiv_ad", "yonlendir"):
             a.pop(k, None)
         yaz(os.path.join(CMS, "site.json"), a)
     for e in ("gunluk", "gundem"):
-        if e != a.get("arsiv_yol") and stub_mu(e):
+        if e != a.get("yazilar_yol") and stub_mu(e):
             stub_sil(e)
     for y in ozel_yollar(a):
         if stub_mu(y) is False:      # var ama CMS dosyası değil -> yedekle
@@ -470,7 +475,7 @@ def ayar_kaydet():
             yeni["zaman"] = int(time.time())
         a["acil"] = yeni
     yeniler = {}
-    for k in ("arsiv_yol", "defter_yol", "yonetim_yol"):
+    for k in ("yazilar_yol", "defter_yol", "yonetim_yol"):
         if k in j:
             y = slug(j[k])
             if not y or y == "index":
@@ -479,7 +484,7 @@ def ayar_kaydet():
                 if any(x["yol"] == y for x in dizin()) or stub_mu(y) is False:
                     return jsonify(hata=f"'{y}.mu' zaten kullanılıyor"), 409
                 yeniler[k] = y
-    if a.get("arsiv_yol") == a.get("defter_yol") and not yeniler:
+    if a.get("yazilar_yol") == a.get("defter_yol") and not yeniler:
         pass
     for k, y in yeniler.items():
         stub_sil(eski[k])

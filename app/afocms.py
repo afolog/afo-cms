@@ -59,7 +59,7 @@ VARSAYILAN = {
     "durum_goster": True,
     "ust_metin": "",
     "alt_metin": "",
-    "arsiv_yol": "yazilar",
+    "yazilar_yol": "yazilar",
     "defter_yol": "defter",
     "defter_limit": 100,
     "defter_aralik": 30,
@@ -86,7 +86,10 @@ def yaz_json(yol, veri):
 
 def ayarlar():
     a = dict(VARSAYILAN)
-    a.update(oku(os.path.join(CMS, "site.json"), {}) or {})
+    kayit = oku(os.path.join(CMS, "site.json"), {}) or {}
+    if "arsiv_yol" in kayit:
+        kayit.setdefault("yazilar_yol", kayit.pop("arsiv_yol"))
+    a.update(kayit)
     return a
 
 
@@ -302,7 +305,7 @@ def ana_sayfa(a, d):
             s.p(f"`F{sk}{tarih_kisa(x['tarih'])}`f `F{v}`_`[{etiket(x['baslik'])}`{link(x['yol'])}]`_`f")
             if a.get("menu_aralik"):
                 s.p("")
-        s.p(f"`F{sk}»`f `F{v}`[Tüm yazılar`{link(a.get('arsiv_yol', 'yazilar'))}]`f")
+        s.p(f"`F{sk}»`f `F{v}`[Tüm yazılar`{link(a.get('yazilar_yol', 'yazilar'))}]`f")
     menu = a.get("menu") or []
     if menu:
         s.p("")
@@ -344,7 +347,7 @@ def icerik_sayfasi(a, d, x):
             if i > 0:
                 s.p(f"`r`F{s.t['v']}`[{etiket(y[i-1]['baslik'])} »`{link(y[i-1]['yol'])}]`f")
                 s.p("`a")
-            s.p(f"`c`F{s.t['v']}`[≡ Tüm yazılar`{link(a.get('arsiv_yol', 'yazilar'))}]`f")
+            s.p(f"`c`F{s.t['v']}`[≡ Tüm yazılar`{link(a.get('yazilar_yol', 'yazilar'))}]`f")
             s.p("`a")
     s.alt()
     s.bas()
@@ -362,7 +365,7 @@ def tasindi(a, x):
     s.bas()
 
 
-def arsiv(a, d):
+def tum_yazilar(a, d):
     s = Sayfa(a)
     s.p("#!c=300")
     s.ust(kucuk="Yazılar")
@@ -390,7 +393,7 @@ def arsiv(a, d):
         s.p(f" `F{s.t['z']}{t.tm_mday:02d}`f `F{s.t['v']}`[{etiket(x['baslik'])}`{link(x['yol'])}]`f")
         if a.get("menu_aralik"):
             s.p("")
-    yol = link(a.get("arsiv_yol", "yazilar"))
+    yol = link(a.get("yazilar_yol", "yazilar"))
     if sf > 1 or len(y) > sf * N:
         s.p("")
         if sf > 1:
@@ -690,8 +693,8 @@ def calistir(dosya):
     try:
         if yol == "index":
             return ana_sayfa(a, d)
-        if yol == a.get("arsiv_yol", "yazilar"):
-            return arsiv(a, d)
+        if yol == a.get("yazilar_yol", "yazilar"):
+            return tum_yazilar(a, d)
         if yol == a.get("defter_yol", "defter"):
             return defter(a)
         if yol == a.get("yonetim_yol", "yonetim"):
