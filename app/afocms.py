@@ -303,7 +303,7 @@ def ana_sayfa(a, d):
             s.p(f"`F{sk}{tarih_kisa(x['tarih'])}`f `F{v}`_`[{etiket(x['baslik'])}`{link(x['yol'])}]`_`f")
             if a.get("menu_aralik"):
                 s.p("")
-        s.p(f"`F{sk}»`f `F{v}`[{etiket(a.get('arsiv_ad') or 'Günlük')} arşivi`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
+        s.p(f"`F{sk}»`f `F{v}`[Tüm yazılar`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
     menu = a.get("menu") or []
     if menu:
         s.p("")
