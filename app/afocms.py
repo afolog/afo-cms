@@ -154,16 +154,15 @@ class Sayfa:
         sys.stdout.reconfigure(encoding="utf-8")
         print("\n".join(self.satirlar))
 
-    def kutu(self, sol, sag=""):
-        # Columba art arda boşlukları tek boşluğa indiriyor; dolgu için
-        # bölünmez boşluk (U+00A0) kullanılıyor.
-        v = self.t["v"]
-        ic = self.W - 2
-        bosluk = max(1, ic - 2 - len(sol) - len(sag))
-        cizgi = "+" + "-" * ic + "+"
-        self.p(f"`F{v}{cizgi}")
-        self.p(f"| `!{sol}`!{NB * bosluk}{sag} |")
-        self.p(f"{cizgi}`f")
+    def kutu(self, sol, sag="", alt=""):
+        # Ekran genişliğine uyan başlık: micron ayraç çizgisi + ortalı başlık
+        v, sk = self.t["v"], self.t["s"]
+        self.p("-")
+        self.p(f"`c`F{v}`!{sol}`!`f" + (f" `F{sk}{sag}`f" if sag else ""))
+        if alt:
+            self.p(f"`F{sk}{alt}`f")
+        self.p("`a")
+        self.p("-")
 
     def acil(self, ana=False):
         ac = self.a.get("acil") or {}
@@ -176,39 +175,34 @@ class Sayfa:
         zaman = ""
         if ac.get("zaman"):
             zt = time.localtime(ac["zaman"])
-            zaman = f" {zt.tm_mday:02d}.{zt.tm_mon:02d} {zt.tm_hour:02d}:{zt.tm_min:02d}"
-        self.p("")
+            zaman = f" · {zt.tm_mday:02d}.{zt.tm_mon:02d} {zt.tm_hour:02d}:{zt.tm_min:02d}"
         yc = YAZI.get(ac.get("seviye"), YAZI["acil"])
-        self.p(f"`B{bg}`F{fg}`!" + doldur(f" ⚠ {ad}{zaman}", self.W) + "`!`b`f")
+        self.p("")
+        self.p(f"`c`B{bg}`F{fg}`! ⚠ {ad}{zaman} `!`b`f")
         for par in str(ac["metin"]).replace("`", "'").splitlines():
-            for s in (textwrap.wrap(par, self.W - 1) or [""]):
-                self.p(f"`F{yc} {s}`f")
-        self.p(f"`F{bg}" + "-" * self.W + "`f")
+            for s in (textwrap.wrap(par, self.W - 2) or [""]):
+                self.p(f"`F{yc}{s}`f")
+        self.p("`a")
 
     def ust(self, kucuk=None):
         a = self.a
         if kucuk is None:
-            now = time.localtime()
-            self.kutu(a["baslik"], time.strftime("%d.%m %H:%M", now))
-            if a.get("alt_baslik"):
-                self.p(f"`c`F{self.t['s']}{a['alt_baslik']}`f")
-                self.p("`a")
+            self.kutu(a["baslik"], time.strftime("%d.%m %H:%M"), a.get("alt_baslik", ""))
         else:
             self.kutu(buyuk(kucuk), time.strftime("%H:%M"))
 
     def alt(self, geri=True):
         self.p("")
-        self.p(f"`F{self.t['s']}" + "-" * self.W + "`f")
+        self.p("-")
         if geri:
-            self.p("")
             self.p(f"`F{self.t['s']}«`f `F{self.t['v']}`[Ana menü`:/page/index.mu]`f")
         if self.a.get("alt_metin"):
             self.p("")
             self.p(sar_govde(self.a["alt_metin"], self.W))
             self.p("``")
         elif self.a.get("alt_baslik"):
-            self.p("")
-            self.p(f"`F{self.t['s']}{self.a['baslik']} · {self.a['alt_baslik']}`f")
+            self.p(f"`c`F{self.t['s']}{self.a['baslik']} · {self.a['alt_baslik']}`f")
+            self.p("`a")
 
 
 # ---------------- durum ----------------
@@ -341,7 +335,7 @@ def icerik_sayfasi(a, d, x):
         if x["id"] in ids:
             i = ids.index(x["id"])
             s.p("")
-            s.p(f"`F{s.t['s']}" + "-" * s.W + "`f")
+            s.p("-")
             if i + 1 < len(y):
                 s.p(f"`F{s.t['v']}`[« {etiket(y[i+1]['baslik'])}`{link(y[i+1]['yol'])}]`f")
             if i > 0:

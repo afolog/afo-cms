@@ -518,7 +518,7 @@ def onizle():
     p = mu(yol)
     if not os.path.exists(p):
         return jsonify(hata="Sayfa yok"), 404
-    env = {"PATH": os.environ.get("PATH", ""), "AFOCMS_ONIZLE": "1"}
+    env = {"PATH": os.environ.get("PATH", ""), "AFOCMS_ONIZLE": "1", "TZ": os.environ.get("TZ", "Europe/Istanbul")}
     try:
         if stub_mu(yol):
             out = subprocess.run([sys.executable, os.path.join(CMS, "afocms.py"), p], capture_output=True, timeout=10, env=env).stdout

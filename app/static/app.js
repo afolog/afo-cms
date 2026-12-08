@@ -427,12 +427,16 @@ async function editor(x) {
   }
 }
 
+function sigdir(el) {
+  const W = (D.ayarlar.genislik || 38) + 2;
+  el.style.fontSize = Math.max(8, Math.min(13, el.clientWidth / (W * 0.62))) + "px";
+}
 async function tamOnizle(yol) {
   try {
     const r = await api("/api/onizle", { yol });
     modal(`<div class="ust"><h2 style="font-family:var(--mono);font-size:14px">:/page/${esc(yol)}.mu</h2><button class="ince" onclick="modalKapat()">Kapat</button></div>
       <div class="telefon" style="position:static"><div class="ekran">${micron(r.metin.replace(/^#!.*\n/gm, ""))}</div></div>
-      <div class="ipucu">Sunucudaki gerçek çıktı (durum satırları önizlemede "?" olabilir).</div>`);
+      <div class="ipucu">Sunucudaki gerçek çıktı (durum satırları önizlemede "?" olabilir).</div>`, k => sigdir($(".ekran", k)));
   } catch (e) { hataYakala(e); }
 }
 
@@ -519,11 +523,10 @@ function acilSekme() {
   $("#cS").value = ac.seviye || "acil";
   const renk = { bilgi: ["06a", "fff", "DUYURU"], uyari: ["f80", "000", "UYARI"], acil: ["d00", "fff", "ACİL DUYURU"] };
   const onz = () => {
-    const [bg, fg, ad] = renk[$("#cS").value]; const W = D.ayarlar.genislik || 38;
+    const [bg, fg, ad] = renk[$("#cS").value];
     const yc = { bilgi: "6bf", uyari: "fb4", acil: "f66" }[$("#cS").value];
-    const sat = [BT + "B" + bg + BT + "F" + fg + BT + "!" + (" ⚠ " + ad).padEnd(W, "\u00a0") + BT + "!" + BT + "b" + BT + "f"];
-    $("#cM").value.replace(/`/g, "'").split("\n").forEach(p => sat.push(BT + "F" + yc + " " + p + BT + "f"));
-    sat.push(BT + "F" + bg + "-".repeat(W) + BT + "f");
+    const sat = [BT + "c" + BT + "B" + bg + BT + "F" + fg + BT + "! ⚠ " + ad + " " + BT + "!" + BT + "b" + BT + "f"];
+    $("#cM").value.replace(/`/g, "'").split("\n").forEach(p => sat.push(BT + "F" + yc + p + BT + "f"));
     $("#cO").innerHTML = micron(sat.join("\n"));
   };
   ["#cS", "#cM"].forEach(s => $(s).addEventListener("input", onz)); onz();
@@ -584,12 +587,12 @@ function ayarSekme() {
   $("#icerik").innerHTML = `<div class="ust"><h2>Ayarlar</h2><button class="ana" id="kay">Kaydet</button></div>
   <div class="kart">
     <div class="satir">
-      <div><label>Sayfa genişliği (karakter)</label><input type="number" id="sW" value="${a.genislik}" min="28" max="80"></div>
+      <div><label>Satır uzunluğu (karakter)</label><input type="number" id="sW" value="${a.genislik}" min="28" max="80"></div>
     </div>
     <label>Renk teması</label>
     <div class="temalar">${Object.keys(TEMA).map(k => `<button type="button" class="tema ${a.tema === k ? "secili" : ""}" data-t="${k}"><div class="telefon"><div class="ekran">${temaOrnek(k)}</div></div><span>${TEMA[k].ad}</span></button>`).join("")}</div>
     <div class="ipucu">Tema CMS sayfalarına (ana sayfa, yazılar, defter) uygulanır. Hava, piyasa gibi eski betik sayfalar kendi renklerini kullanır.</div>
-    <div class="ipucu">Telefonda Columba yaklaşık 38–40 karakter gösteriyor.</div>
+    <div class="ipucu">Columba uzun satırları alta kaydırmıyor; yazılardaki uzun satırlar bu uzunlukta bölünür. Telefon için 38 iyi.</div>
     <div class="satir">
       <div><label>Yazılar listesi dosyası</label><input id="sA" value="${esc(a.yazilar_yol)}"></div>
       <div><label>Ziyaretçi defteri dosyası</label><input id="sD" value="${esc(a.defter_yol)}"></div>
