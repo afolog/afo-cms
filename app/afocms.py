@@ -143,6 +143,20 @@ def link(yol):
 CIZGI = 28  # Columba micron ayraç çizgisini (-) çizmiyor; ortalı sabit çizgi
 
 
+def link_araligi(satirlar):
+    """Art arda iki link satırı arasına boş satır koyar (telefonda dokunması kolay olsun)."""
+    out, onceki = [], False
+    for l in satirlar:
+        lnk = "`[" in l
+        if lnk and onceki:
+            out.append("")
+        out.append(l)
+        if l.strip() in ("`a", "`c", "`r", "`l"):
+            continue
+        onceki = lnk
+    return out
+
+
 def cizgi_satiri(t):
     return f"`c`F{t['s']}" + "─" * CIZGI + "`f"
 
@@ -191,7 +205,7 @@ class Sayfa:
 
     def bas(self):
         sys.stdout.reconfigure(encoding="utf-8")
-        print("\n".join(self.satirlar))
+        print("\n".join(link_araligi(self.satirlar)))
 
     def kutu(self, sol, sag="", alt=""):
         for x in baslik_satirlari(self.t, sol, sag, alt):

@@ -121,6 +121,7 @@ def menu(aktif="", yaz=print):
     if aktif == "oku":
         yaz("")
         yaz(f"📰 `F{YESIL}`[Haberler`:/page/haber.mu]`f")
+        yaz("")
     if _cms:
         s = _cms.Sayfa(_cms.ayarlar())
         s.alt()
