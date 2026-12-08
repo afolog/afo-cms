@@ -173,6 +173,9 @@ def ilk_kurulum():
     for x in dizin():
         if x.get("durum") == "yayinda" and not os.path.exists(mu(x["yol"])):
             stub_yaz(x["yol"])
+    for e in (a.get("yonlendir") or {}):
+        if stub_mu(e) is None:
+            stub_yaz(e)
 
 
 # ---------------- yetki ----------------
@@ -469,9 +472,15 @@ def ayar_kaydet():
     if a.get("arsiv_yol") == a.get("defter_yol") and not yeniler:
         pass
     for k, y in yeniler.items():
-        stub_sil(eski[k])
+        # eski adreste "taşındı" sayfası kalsın
+        yon = dict(a.get("yonlendir") or {})
+        yon = {e: (y if h == eski[k] else h) for e, h in yon.items() if e != y}
+        yon[eski[k]] = y
+        a["yonlendir"] = yon
         a[k] = y
         stub_yaz(y)
+        if stub_mu(eski[k]) is None:
+            stub_yaz(eski[k])
         a["menu"] = [dict(m, hedef=f":/page/{y}.mu") if m["hedef"] == f":/page/{eski[k]}.mu" else m for m in a["menu"]]
     yaz(os.path.join(CMS, "site.json"), a)
     return jsonify(ok=True, ayarlar=a)

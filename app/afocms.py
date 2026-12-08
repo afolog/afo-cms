@@ -703,6 +703,10 @@ def calistir(dosya):
         for x in d:
             if yol in (x.get("eski_yollar") or []) and x.get("durum") == "yayinda":
                 return tasindi(a, x)
+        hedef = (a.get("yonlendir") or {}).get(yol)
+        if hedef:
+            ad = a.get("arsiv_ad") if hedef == a.get("arsiv_yol") else ("Ziyaretçi defteri" if hedef == a.get("defter_yol") else hedef)
+            return tasindi(a, {"baslik": ad or hedef, "yol": hedef})
         s = Sayfa(a)
         s.p("#!c=0")
         s.ust(kucuk="Bulunamadı")
