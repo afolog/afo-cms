@@ -156,6 +156,25 @@ def baslik_satirlari(t, sol, sag="", alt=""):
     return out
 
 
+IKONLAR = {"yazilar": "📝", "hava": "🌤️", "piyasa": "💱", "deprem": "🌍", "haber": "📰", "defter": "✍️",
+           "sinyal": "📶", "ag": "📻", "lora": "📻", "hakkinda": "ℹ️", "yonetim": "🔐", "acil": "🚨",
+           "ilce": "🏞️", "harita": "🗺️", "paket": "📦", "oku": "📖"}
+
+
+def ikon(m):
+    """Menü öğesinin ikonu: etiket zaten emojiyle başlıyorsa yok; yoksa sayfa adına göre."""
+    et = str(m.get("etiket", ""))
+    if et[:1] and genislik(et[:1]) == 2:
+        return ""
+    ad = str(m.get("hedef", "")).split("/")[-1].replace(".mu", "")
+    a = ayarlar()
+    if ad == a.get("yazilar_yol"):
+        return IKONLAR["yazilar"]
+    if ad == a.get("defter_yol"):
+        return IKONLAR["defter"]
+    return IKONLAR.get(ad) or IKONLAR.get(ad.split("-")[0]) or "▸"
+
+
 def tema():
     return TEMALAR.get(ayarlar().get("tema"), TEMALAR["yesil"])
 
@@ -192,7 +211,8 @@ class Sayfa:
             zaman = f" · {zt.tm_mday:02d}.{zt.tm_mon:02d} {zt.tm_hour:02d}:{zt.tm_min:02d}"
         yc = YAZI.get(ac.get("seviye"), YAZI["acil"])
         self.p("")
-        self.p(f"`c`B{bg}`F{fg}`! ⚠ {ad}{zaman} `!`b`f")
+        ik = {"bilgi": "📢", "uyari": "⚠️", "acil": "🚨"}.get(ac.get("seviye"), "📢")
+        self.p(f"`c`B{bg}`F{fg}`! {ik} {ad}{zaman} `!`b`f")
         for par in str(ac["metin"]).replace("`", "'").splitlines():
             for s in (textwrap.wrap(par, self.W - 2) or [""]):
                 self.p(f"`F{yc}{s}`f")
@@ -209,7 +229,7 @@ class Sayfa:
         self.p("")
         self.p(cizgi_satiri(self.t))
         if geri:
-            self.p(f"`a`F{self.t['s']}«`f `F{self.t['v']}`[Ana menü`:/page/index.mu]`f")
+            self.p(f"`a🏠 `F{self.t['v']}`[Ana menü`:/page/index.mu]`f")
         if self.a.get("alt_metin"):
             self.p("")
             self.p(sar_govde(self.a["alt_metin"], self.W))
@@ -296,10 +316,11 @@ def ana_sayfa(a, d):
     v, sk, b = s.t["v"], s.t["s"], s.t["b"]
     if a.get("durum_goster", True):
         s.p("")
-        for ad, deg in (("LoRa", lora_durum()), ("İnternet", internet_durum()),
-                        ("Frekans", a.get("frekans", "")), ("Ziyaret", f"#{sayac_artir()}")):
+        for ik, ad, deg in (("📡", "LoRa", lora_durum()), ("🌐", "İnternet", internet_durum()),
+                            ("📻", "Frekans", a.get("frekans", "")), ("👣", "Ziyaret", f"#{sayac_artir()}")):
             renk = v if deg not in ("OFFLINE", "?") else "f80"
-            s.p(f"`F{sk}SYS>`f `F{v}{ad}{NB * (9 - len(ad))}:`f `F{renk}{deg}`f")
+            nokta = "🟢" if deg == "ONLINE" else ("🔴" if deg == "OFFLINE" else "")
+            s.p(f"{ik} `F{sk}{ad}{NB * (9 - len(ad))}`f `F{renk}{deg}`f {nokta}".rstrip())
     if a.get("ust_metin"):
         s.p("")
         s.p(sar_govde(a["ust_metin"], s.W))
@@ -307,7 +328,7 @@ def ana_sayfa(a, d):
     son = yazilar(d)[: int(a.get("son_yazi") or 0)]
     if son:
         s.p("")
-        s.p(f"`F{b}`!:: SON YAZILAR ::`!`f")
+        s.p(f"`F{b}`!📝 SON YAZILAR`!`f")
         s.p("")
         for x in son:
             s.p(f"`F{sk}{tarih_kisa(x['tarih'])}`f `F{v}`_`[{etiket(x['baslik'])}`{link(x['yol'])}]`_`f")
@@ -317,10 +338,10 @@ def ana_sayfa(a, d):
     menu = a.get("menu") or []
     if menu:
         s.p("")
-        s.p(f"`F{b}`!:: ANA MENÜ ::`!`f")
+        s.p(f"`F{b}`!🧭 MENÜ`!`f")
         s.p("")
         for i, m in enumerate(menu, 1):
-            s.p(f"`F{s.t['s']}»`f `F{s.t['y']}`[{etiket(m.get('etiket', '?'))}`{m.get('hedef', ':/page/index.mu')}]`f")
+            s.p(f"{ikon(m)} `F{s.t['y']}`[{etiket(m.get('etiket', '?'))}`{m.get('hedef', ':/page/index.mu')}]`f")
             if a.get("menu_aralik"):
                 s.p("")
     s.alt(geri=False)
@@ -456,7 +477,7 @@ def defter(a):
     elif durum == "hata":
         s.p("`c`Ff00Kaydedilemedi.`f")
         s.p("`a")
-    s.p(f"`F{s.t['b']}`!Not bırak`!`f")
+    s.p(f"`F{s.t['b']}`!✍️ Not bırak`!`f")
     s.p("")
     s.p("İsim:")
     s.p("`B333`<20|isim`>`b")
@@ -466,7 +487,7 @@ def defter(a):
     s.p(f"`c`F{v}`[✎ Gönder`:/page/{a.get('defter_yol', 'defter')}.mu`isim|mesaj]`f")
     s.p("`a")
     s.p("")
-    s.p(f"`F{s.t['b']}`!Notlar ({len(kayit)})`!`f")
+    s.p(f"`F{s.t['b']}`!📖 Notlar ({len(kayit)})`!`f")
     if not kayit:
         s.p(f"`F{s.t['z']}Henüz not yok.`f")
     for k in kayit:
@@ -642,7 +663,7 @@ def yonetim(a):
     s.p("")
     if mesaj:
         s.p(mesaj); s.p("")
-    s.p(f"`F{b}`!:: ACİL YAYIN ::`!`f")
+    s.p(f"`F{b}`!🚨 ACİL YAYIN`!`f")
     s.p(f"Durum: `!{'AÇIK' if ac.get('aktif') else 'kapalı'}`!")
     if ac.get("aktif"):
         s.p(f"`F{z}{ac.get('metin', '')[:120]}`f")
@@ -655,7 +676,7 @@ def yonetim(a):
     if ac.get("aktif"):
         s.p(f"`F{z}`[» Yayını kaldır`{ben}`islem=acil_kapat]`f")
     s.p("")
-    s.p(f"`F{b}`!:: HIZLI YAZI ::`!`f")
+    s.p(f"`F{b}`!📝 HIZLI YAZI`!`f")
     s.p("Başlık:")
     s.p(f"`B333`<{s.W - 4}|y_baslik`>`b")
     s.p("Metin:")
@@ -663,7 +684,7 @@ def yonetim(a):
     s.p("")
     s.p(f"`F{v}`[» Günlüğe yayınla`{ben}`y_baslik|y_metin|islem=yazi]`f")
     s.p("")
-    s.p(f"`F{b}`!:: ANA SAYFA ::`!`f")
+    s.p(f"`F{b}`!🏠 ANA SAYFA`!`f")
     if a.get("ust_metin"):
         s.p(f"`F{z}Şu an: {a['ust_metin'][:80].replace('`', chr(39))}`f")
     s.p("Menü üstü metin:")
@@ -680,7 +701,7 @@ def yonetim(a):
     s.p(f"`Ff66`[» Sayacı sıfırla`{ben}`islem=sayac]`f")
     s.p("")
     kayit = oku(DEFTER, []) or []
-    s.p(f"`F{b}`!:: DEFTER (son 5) ::`!`f")
+    s.p(f"`F{b}`!📖 DEFTER (son 5)`!`f")
     for i, k in enumerate(kayit[:5]):
         s.p(f"`F{v}{k.get('i', '?')}`f `F{z}{k.get('t', '')}`f")
         s.p(f" {k.get('m', '')[:60]}")
