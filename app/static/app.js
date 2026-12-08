@@ -436,7 +436,7 @@ function anaSekme() {
     </div>
     <div class="satir">
       <div><label>Son yazı sayısı</label><input type="number" id="aN" value="${a.son_yazi}" min="0" max="20"></div>
-      <div><label>Ziyaret sayacı</label><div class="satir" style="flex-wrap:nowrap"><input type="number" id="aS" value="${D.sayac ?? 0}" min="0"><button class="dar" id="aSk">Ayarla</button><button class="dar tehlike" id="aS0">Sıfırla</button></div></div>
+      <div style="flex-basis:100%"><label>Ziyaret sayacı</label><div class="sayac"><input type="number" id="aS" value="${D.sayac ?? 0}" min="0"><button id="aSk">Ayarla</button><button class="tehlike" id="aS0">Sıfırla</button></div></div>
       <div class="dar"><div class="secenek"><input type="checkbox" id="aD" ${a.durum_goster ? "checked" : ""}><span>SYS durum satırları</span></div></div>
       <div class="dar"><div class="secenek"><input type="checkbox" id="aR" ${a.menu_aralik ? "checked" : ""}><span>Linkler arası boşluk (dokunması kolay)</span></div></div>
     </div>
