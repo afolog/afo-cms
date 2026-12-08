@@ -63,6 +63,7 @@ VARSAYILAN = {
     "defter_yol": "defter",
     "defter_limit": 100,
     "defter_aralik": 30,
+    "yonetim_yol": "yonetim",
     "acil": {"aktif": False, "seviye": "acil", "metin": "", "zaman": 0, "her_sayfa": True},
     "menu": [],
 }
@@ -452,6 +453,199 @@ def defter(a):
     s.bas()
 
 
+# ---------------- yönetim (LoRa üzerinden) ----------------
+
+YSIFRE = os.path.join(CMS, "yonetim-sifre.json")
+TRK = str.maketrans("çğıöşüÇĞİÖŞÜâîûÂÎÛ", "cgiosuCGIOSUaiuAIU")
+STUB = """#!/usr/bin/env python3
+# afocms-stub (Afo CMS tarafindan yazildi, elle duzenleme)
+import os,sys
+d=os.path.dirname(os.path.realpath(__file__))
+while not os.path.exists(os.path.join(d,"cms","afocms.py")):
+    d=os.path.dirname(d)
+sys.path.insert(0,os.path.join(d,"cms"))
+import afocms
+afocms.calistir(__file__)
+"""
+
+
+def slug(t):
+    t = str(t).translate(TRK).lower()
+    t = re.sub(r"[^a-z0-9]+", "-", t).strip("-")
+    return t[:60]
+
+
+def ysifre_dogru(sifre):
+    import hashlib, hmac
+    d = oku(YSIFRE)
+    if not d or not d.get("ozet"):
+        return False
+    o = hashlib.pbkdf2_hmac("sha256", sifre.encode(), bytes.fromhex(d["tuz"]), 200_000).hex()
+    return hmac.compare_digest(o, d["ozet"])
+
+
+def oturum(kim, yeni=None):
+    os.makedirs(ONB, exist_ok=True)
+    f = os.path.join(ONB, "oturum.json")
+    d = {k: v for k, v in (oku(f, {}) or {}).items() if v > time.time()}
+    if yeni is True:
+        d[kim] = time.time() + 1800
+    elif yeni is False:
+        d.pop(kim, None)
+    if yeni is not None:
+        yaz_json(f, d)
+    if kim in d:
+        d[kim] = time.time() + 1800      # her işlemde süre uzar
+        yaz_json(f, d)
+        return True
+    return False
+
+
+def hatali_giris(ekle=False):
+    f = os.path.join(ONB, "yonetim-hata.json")
+    d = oku(f, {}) or {}
+    if time.time() - d.get("z", 0) > 600:
+        d = {"n": 0, "z": time.time()}
+    if ekle:
+        d["n"] = d.get("n", 0) + 1
+        d["z"] = time.time()
+        yaz_json(f, d)
+    return d.get("n", 0) >= 5
+
+
+def hizli_yazi(a, baslik, metin):
+    d = dizin()
+    taban = slug(baslik) or "not"
+    yol, i = f"blog/{taban}", 2
+    while any(x.get("yol") == yol for x in d) or os.path.exists(os.path.join(PAGES, yol + ".mu")):
+        yol, i = f"blog/{taban}-{i}", i + 1
+    id_ = os.urandom(5).hex()
+    os.makedirs(os.path.join(CMS, "icerik"), exist_ok=True)
+    yaz_json(os.path.join(CMS, "icerik", id_ + ".json"), {"govde": metin})
+    d.append({"id": id_, "tur": "yazi", "baslik": baslik, "yol": yol, "tarih": time.strftime("%Y-%m-%dT%H:%M"),
+              "durum": "yayinda", "onbellek": None, "eski_yollar": [], "z": int(time.time()), "boyut": len(metin.encode())})
+    yaz_json(os.path.join(CMS, "dizin.json"), d)
+    p = os.path.join(PAGES, yol + ".mu")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(STUB)
+    os.chmod(p, 0o755)
+    return yol
+
+
+def yonetim(a):
+    s = Sayfa(a)
+    s.p("#!c=0")
+    s.ust(kucuk="Yönetim")
+    E = os.environ.get
+    kim = (E("remote_identity") or E("link_id") or "")[:32]
+    islem = E("var_islem", "")
+    ben = f":/page/{a.get('yonetim_yol', 'yonetim')}.mu"
+    v, b, z = s.t["v"], s.t["b"], s.t["z"]
+    mesaj = ""
+
+    if not os.path.exists(YSIFRE):
+        s.p("")
+        s.p("Yönetim sayfası kapalı.")
+        s.p(f"`F{z}Panelde Ayarlar → Node yönetim şifresi ile açılır.`f")
+        s.alt(); return s.bas()
+
+    girdi = kim and oturum(kim)
+    if islem == "giris" and not ONIZLE:
+        if hatali_giris():
+            mesaj = "`Ff80Çok fazla hatalı deneme, 10 dk bekle.`f"
+        elif kim and ysifre_dogru(E("field_sifre", "")):
+            oturum(kim, True); girdi = True
+        else:
+            hatali_giris(True); mesaj = "`Ff66Şifre yanlış.`f"
+    elif islem == "cikis" and kim:
+        oturum(kim, False); girdi = False; mesaj = f"`F{v}Çıkış yapıldı.`f"
+
+    if not girdi:
+        s.p("")
+        if mesaj:
+            s.p(mesaj); s.p("")
+        s.p("Şifre:")
+        s.p("`B333`<!20|sifre`>`b")
+        s.p("")
+        s.p(f"`F{v}`[» Giriş`{ben}`sifre|islem=giris]`f")
+        s.alt(); return s.bas()
+
+    # --- işlemler ---
+    if not ONIZLE:
+        try:
+            if islem == "acil":
+                metin = " ".join(E("field_acil_metin", "").replace("`", "'").split())[:500]
+                if metin:
+                    st = ayarlar()
+                    sev = E("field_seviye", "") or (st.get("acil") or {}).get("seviye", "acil")
+                    st["acil"] = {"aktif": True, "seviye": sev if sev in SEVIYE else "acil", "metin": metin,
+                                  "her_sayfa": (st.get("acil") or {}).get("her_sayfa", True), "zaman": int(time.time())}
+                    yaz_json(os.path.join(CMS, "site.json"), st); a = st; s.a = st
+                    mesaj = f"`F{v}Acil yayın açıldı.`f"
+                else:
+                    mesaj = "`Ff80Metin boş.`f"
+            elif islem == "acil_kapat":
+                st = ayarlar(); ac = st.get("acil") or {}; ac["aktif"] = False; st["acil"] = ac
+                yaz_json(os.path.join(CMS, "site.json"), st); a = st; s.a = st
+                mesaj = f"`F{v}Acil yayın kaldırıldı.`f"
+            elif islem == "yazi":
+                bas = " ".join(E("field_y_baslik", "").replace("`", "'").split())[:80]
+                met = E("field_y_metin", "").replace("`", "'").strip()[:2000]
+                if bas and met:
+                    yol = hizli_yazi(a, bas, met)
+                    mesaj = f"`F{v}Yayında: /page/{yol}.mu (~1 dk)`f"
+                else:
+                    mesaj = "`Ff80Başlık ve metin gerekli.`f"
+            elif islem == "dsil":
+                kayit = oku(DEFTER, []) or []
+                i, t = int(E("var_i", "-1")), E("var_t", "")
+                if 0 <= i < len(kayit) and kayit[i].get("t") == t:
+                    kayit.pop(i); yaz_json(DEFTER, kayit); mesaj = f"`F{v}Not silindi.`f"
+        except Exception as e:
+            mesaj = f"`Ff66Hata: {type(e).__name__}`f"
+
+    ac = a.get("acil") or {}
+    s.p("")
+    if mesaj:
+        s.p(mesaj); s.p("")
+    s.p(f"`F{b}`!:: ACİL YAYIN ::`!`f")
+    s.p(f"Durum: `!{'AÇIK' if ac.get('aktif') else 'kapalı'}`!")
+    if ac.get("aktif"):
+        s.p(f"`F{z}{ac.get('metin', '')[:120]}`f")
+    s.p("Metin:")
+    s.p(f"`B333`<{s.W - 4}|acil_metin`>`b")
+    sev = ac.get("seviye", "acil")
+    for k, ad in (("acil", "Acil"), ("uyari", "Uyarı"), ("bilgi", "Duyuru")):
+        s.p(f"`B333`<^|seviye|{k}{'|*' if k == sev else ''}`>`b {ad}")
+    s.p("")
+    s.p(f"`F{v}`[» Yayınla`{ben}`acil_metin|seviye|islem=acil]`f")
+    if ac.get("aktif"):
+        s.p("")
+        s.p(f"`Ff66`[» Yayını kaldır`{ben}`islem=acil_kapat]`f")
+    s.p("")
+    s.p(f"`F{b}`!:: HIZLI YAZI ::`!`f")
+    s.p("Başlık:")
+    s.p(f"`B333`<{s.W - 4}|y_baslik`>`b")
+    s.p("Metin:")
+    s.p(f"`B333`<{s.W - 4}|y_metin`>`b")
+    s.p("")
+    s.p(f"`F{v}`[» Günlüğe yayınla`{ben}`y_baslik|y_metin|islem=yazi]`f")
+    s.p("")
+    kayit = oku(DEFTER, []) or []
+    s.p(f"`F{b}`!:: DEFTER (son 5) ::`!`f")
+    for i, k in enumerate(kayit[:5]):
+        s.p(f"`F{v}{k.get('i', '?')}`f `F{z}{k.get('t', '')}`f")
+        s.p(f" {k.get('m', '')[:60]}")
+        s.p(f"`Ff66`[sil`{ben}`islem=dsil|i={i}|t={k.get('t', '')}]`f")
+    if not kayit:
+        s.p(f"`F{z}Not yok.`f")
+    s.p("")
+    s.p(f"`F{z}`[Çıkış`{ben}`islem=cikis]`f")
+    s.alt()
+    s.bas()
+
+
 def calistir(dosya):
     a = ayarlar()
     d = dizin()
@@ -465,6 +659,8 @@ def calistir(dosya):
             return arsiv(a, d)
         if yol == a.get("defter_yol", "defter"):
             return defter(a)
+        if yol == a.get("yonetim_yol", "yonetim"):
+            return yonetim(a)
         for x in d:
             if x.get("yol") == yol and x.get("durum") == "yayinda":
                 return icerik_sayfasi(a, d, x)

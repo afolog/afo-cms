@@ -116,7 +116,7 @@ def stub_sil(yol):
 
 def ozel_yollar(a=None):
     a = a or ayarlar()
-    return {"index", a.get("arsiv_yol", "gunluk"), a.get("defter_yol", "defter")}
+    return {"index", a.get("arsiv_yol", "gunluk"), a.get("defter_yol", "defter"), a.get("yonetim_yol", "yonetim")}
 
 
 # ---------------- ilk kurulum ----------------
@@ -201,6 +201,25 @@ def sifre_dogru(s):
     return bool(SIFRE) and hmac.compare_digest(s, SIFRE)
 
 
+@app.post("/api/yonetim-sifre")
+def yonetim_sifre():
+    if not session.get("ok"):
+        return jsonify(hata="Giriş gerekli"), 401
+    f = os.path.join(CMS, "yonetim-sifre.json")
+    j = request.json or {}
+    if j.get("kapat"):
+        if os.path.exists(f):
+            os.remove(f)
+        return jsonify(ok=True, acik=False)
+    yeni = str(j.get("yeni", ""))
+    if len(yeni) < 8:
+        return jsonify(hata="En az 8 karakter"), 400
+    tuz = secrets.token_hex(16)
+    yaz(f, {"tuz": tuz, "ozet": sifre_ozet(yeni, tuz), "z": int(time.time())})
+    os.chmod(f, 0o600)
+    return jsonify(ok=True, acik=True)
+
+
 @app.post("/api/sifre")
 def sifre_degistir():
     if not session.get("ok"):
@@ -270,7 +289,8 @@ def dosyalar():
 @app.get("/api/durum")
 @giris_gerekli
 def durum():
-    return jsonify(ayarlar=ayarlar(), dizin=dizin(), dosyalar=dosyalar())
+    return jsonify(ayarlar=ayarlar(), dizin=dizin(), dosyalar=dosyalar(),
+                   yonetim_acik=os.path.exists(os.path.join(CMS, "yonetim-sifre.json")))
 
 
 @app.get("/api/icerik/<id_>")
@@ -417,7 +437,7 @@ def ayar_kaydet():
             yeni["zaman"] = int(time.time())
         a["acil"] = yeni
     yeniler = {}
-    for k in ("arsiv_yol", "defter_yol"):
+    for k in ("arsiv_yol", "defter_yol", "yonetim_yol"):
         if k in j:
             y = slug(j[k])
             if not y or y == "index":

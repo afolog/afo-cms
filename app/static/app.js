@@ -566,6 +566,15 @@ function ayarSekme() {
       <div><label>Aynı kişi için bekleme (sn)</label><input type="number" id="sR" value="${a.defter_aralik}"></div>
     </div>
   </div>
+  <div class="kart"><h2 style="font-size:15px">Node yönetim sayfası (LoRa'dan yönetim)</h2>
+    <div class="ipucu" style="margin-top:4px">Columba'dan <code>:/page/${esc(a.yonetim_yol || "yonetim")}.mu</code> adresiyle açılır, menüde görünmez. İnternet ve Wi-Fi olmadan acil yayın, hızlı yazı ve defter yönetimi. Durum: <b>${D.yonetim_acik ? "AÇIK" : "kapalı"}</b></div>
+    <div class="satir">
+      <div><label>Sayfa dosya adı</label><input id="yY" value="${esc(a.yonetim_yol || "yonetim")}"></div>
+      <div><label>${D.yonetim_acik ? "Yeni yönetim şifresi" : "Yönetim şifresi (en az 8)"}</label><input type="password" id="yS" autocomplete="new-password"></div>
+    </div>
+    <div class="satir" style="margin-top:12px"><button id="yK">${D.yonetim_acik ? "Şifreyi değiştir" : "Aç ve şifreyi kaydet"}</button>${D.yonetim_acik ? '<button class="tehlike" id="yX">Kapat</button>' : ""}</div>
+    <div class="ipucu">Panel şifresinden ayrı tutmak iyi olur; telefonda kolay yazılan ama tahmin edilmeyen bir şifre seç. 5 hatalı denemede 10 dk kilitlenir.</div>
+  </div>
   <div class="kart"><h2 style="font-size:15px">Panel şifresi</h2>
     <label>Mevcut şifre</label><input type="password" id="pE" autocomplete="current-password">
     <div class="satir">
@@ -575,6 +584,17 @@ function ayarSekme() {
     <div class="satir" style="margin-top:12px"><button id="pK">Şifreyi değiştir</button></div>
     <div class="ipucu">Unutursan sunucuda <code>rm ~/.nomadnetwork/storage/cms/panel-sifre.json</code> → ilk şifre (<code>.env</code>) geri gelir.</div>
   </div>`;
+  $("#yK").onclick = async () => {
+    try {
+      if ($("#yY").value !== (a.yonetim_yol || "yonetim")) await api("/api/ayarlar", { yonetim_yol: $("#yY").value });
+      if ($("#yS").value) await api("/api/yonetim-sifre", { yeni: $("#yS").value });
+      await yenile(); bildir("Yönetim sayfası ayarlandı"); ayarSekme();
+    } catch (e) { hataYakala(e); }
+  };
+  if ($("#yX")) $("#yX").onclick = async () => {
+    if (!confirm("Yönetim sayfası kapatılsın mı?")) return;
+    try { await api("/api/yonetim-sifre", { kapat: true }); await yenile(); bildir("Kapatıldı"); ayarSekme(); } catch (e) { hataYakala(e); }
+  };
   $("#pK").onclick = async () => {
     try {
       await api("/api/sifre", { eski: $("#pE").value, yeni: $("#pY").value, yeni2: $("#pY2").value });
