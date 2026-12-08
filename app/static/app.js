@@ -129,33 +129,41 @@ function liste(tur) {
 
 /* ---------------- editör ---------------- */
 const ARAC = [
-  ["H1", "Başlık 1", () => satirOnEk(">", true)],
-  ["H2", "Başlık 2", () => satirOnEk(">>", true)],
-  ["H3", "Başlık 3", () => satirOnEk(">>>", true)],
-  "|",
+  ["H", "Başlık (her basışta H1 → H2 → H3 → yok)", () => baslikDongu()],
   ["<b>K</b>", "Kalın", () => sar(BT + "!", BT + "!")],
   ["<i>İ</i>", "İtalik", () => sar(BT + "*", BT + "*")],
-  ["<u>A</u>", "Altı çizili", () => sar(BT + "_", BT + "_")],
-  ["🎨", "Yazı rengi", () => renkSec("F")],
-  ["▧", "Zemin rengi", () => renkSec("B")],
-  ["⌫", "Biçimi sıfırla", () => ekle(BT + BT)],
-  "|",
-  ["⇤", "Sola", () => hizala("l")],
-  ["↔", "Ortala", () => hizala("c")],
-  ["⇥", "Sağa", () => hizala("r")],
-  "|",
-  ["•", "Liste", () => satirOnEk(" • ", false)],
-  ["—", "Ayraç", () => ayracSec()],
+  ["🎨", "Renk", () => renkSec("F")],
   ["🔗", "Link", () => linkDiyalog()],
   ["🖼", "Resim", () => resimDiyalog()],
-  ["▦", "Tablo", () => ekle("\n" + BT + "t\n| Başlık | Değer |\n| ------ | ----: |\n| Satır  | 1 |\n" + BT + "t\n")],
-  ["▸", "Katlanır bölüm", () => ekle("\n" + BT + "->Detaylar\nGizli metin buraya.\n")],
-  ["{ }", "Düz metin (literal)", () => sar("\n" + BT + "=\n", "\n" + BT + "=\n")],
-  ["#", "Yorum (görünmez)", () => satirOnEk("# ", false)],
-  "|",
-  ["MD→μ", "Markdown'ı micron'a çevir", () => mdCevir()],
-  ["?", "Micron yardımı", () => yardim()],
+  ["•", "Liste", () => satirOnEk(" • ", false)],
+  ["—", "Ayraç", () => ekle("\n-\n")],
+  ["⋯", "Diğer", () => digerAraclar()],
 ];
+const DIGER = [
+  ["Altı çizili", () => sar(BT + "_", BT + "_")],
+  ["Zemin rengi", () => renkSec("B")],
+  ["Ortala", () => hizala("c")],
+  ["Sağa yasla", () => hizala("r")],
+  ["Süslü ayraç", () => ayracSec()],
+  ["Tablo", () => ekle("\n" + BT + "t\n| Başlık | Değer |\n| ------ | ----: |\n| Satır  | 1 |\n" + BT + "t\n")],
+  ["Katlanır bölüm", () => ekle("\n" + BT + "->Detaylar\nGizli metin buraya.\n")],
+  ["Düz metin bloğu", () => sar("\n" + BT + "=\n", "\n" + BT + "=\n")],
+  ["Biçimi sıfırla", () => ekle(BT + BT)],
+  ["Markdown → micron", () => mdCevir()],
+  ["Micron yardımı", () => yardim()],
+];
+function digerAraclar() {
+  const t = ta(); const a = t.selectionStart, b = t.selectionEnd;
+  modal(`<h2>Diğer</h2><div class="diger">${DIGER.map((d, i) => `<button data-i="${i}">${d[0]}</button>`).join("")}</div>`, k => {
+    $$("button[data-i]", k).forEach(x => x.onclick = () => { modalKapat(); t.focus(); t.selectionStart = a; t.selectionEnd = b; DIGER[+x.dataset.i][1](); });
+  });
+}
+function baslikDongu() {
+  const t = ta(); t.focus();
+  const [a, b] = satirAraligi();
+  const l = t.value.slice(a, b), n = (l.match(/^>*/)[0].length + 1) % 4;
+  t.setRangeText(">".repeat(n) + l.replace(/^>+/, ""), a, b, "end"); degisti();
+}
 let ED = null; // { ta, x, guncelle }
 
 function ta() { return ED.ta; }
@@ -324,16 +332,19 @@ async function editor(x) {
   <div class="kart">
     <label>Başlık</label><input id="fB" value="${esc(veri.baslik)}" placeholder="Başlık" maxlength="120">
     <div class="satir">
-      <div><label>Klasör</label><input id="fK" list="klasorL" value="${esc(parca.length > 1 ? parca.slice(0, -1).join("/") : (yeni && tur === "yazi" ? "blog" : ""))}" placeholder="boş = kök"><datalist id="klasorL">${klasorler.map(k => `<option value="${esc(k)}">`).join("")}</datalist></div>
-      <div><label>Dosya adı</label><input id="fD" value="${esc(parca[parca.length - 1] || "")}" placeholder="otomatik"></div>
       <div><label>Tarih</label><input type="datetime-local" id="fT" value="${esc(veri.tarih)}"></div>
+      <div><label>Durum</label><select id="fS"><option value="taslak">Taslak</option><option value="yayinda">Yayında</option></select></div>
     </div>
     <div class="yollink" id="yolG"></div>
+    <details class="ayrinti"><summary>Ayrıntılar (dosya adı, klasör, tür, önbellek)</summary>
     <div class="satir">
-      <div><label>Tür</label><select id="fTur"><option value="yazi">Yazı (Yazılar listesinde görünür)</option><option value="sayfa">Sabit sayfa</option></select></div>
-      <div><label>Durum</label><select id="fS"><option value="taslak">Taslak (yayında değil)</option><option value="yayinda">Yayında</option></select></div>
-      <div><label>Önbellek (telefonda)</label><select id="fO"><option value="">Otomatik (1 saat)</option><option value="0">Her açılışta yenile</option><option value="600">10 dakika</option><option value="86400">1 gün</option><option value="604800">1 hafta</option></select></div>
+      <div><label>Klasör</label><input id="fK" list="klasorL" value="${esc(parca.length > 1 ? parca.slice(0, -1).join("/") : (yeni && tur === "yazi" ? "blog" : ""))}" placeholder="boş = kök"><datalist id="klasorL">${klasorler.map(k => `<option value="${esc(k)}">`).join("")}</datalist></div>
+      <div><label>Dosya adı</label><input id="fD" value="${esc(parca[parca.length - 1] || "")}" placeholder="otomatik"></div>
     </div>
+    <div class="satir">
+      <div><label>Tür</label><select id="fTur"><option value="yazi">Yazı (Tüm yazılar'da görünür)</option><option value="sayfa">Sabit sayfa</option></select></div>
+      <div><label>Önbellek (telefonda)</label><select id="fO"><option value="">Otomatik (1 saat)</option><option value="0">Her açılışta yenile</option><option value="600">10 dakika</option><option value="86400">1 gün</option><option value="604800">1 hafta</option></select></div>
+    </div></details>
   </div>
   <div class="onizsekme"><button id="gYaz" class="aktif ince">Yaz</button><button id="gOn" class="ince">Önizle</button></div>
   <div class="editor">
@@ -347,7 +358,6 @@ async function editor(x) {
   $("#fTur").value = tur; $("#fS").value = veri.durum; $("#fO").value = veri.onbellek ?? "";
   const arac = $("#arac");
   ARAC.forEach(a => {
-    if (a === "|") { arac.insertAdjacentHTML("beforeend", '<span class="ayrac"></span>'); return; }
     const b = document.createElement("button"); b.type = "button"; b.innerHTML = a[0]; b.title = a[1]; b.onclick = a[2]; arac.appendChild(b);
   });
   if (window.innerWidth > 860) $("#sag").classList.remove("gorunmez");
@@ -448,16 +458,31 @@ function anaSekme() {
     <label>Alt bilgi (her sayfanın en altı)</label><textarea id="aL" rows="3">${esc(a.alt_metin)}</textarea></div>`;
   const ciz = () => {
     $("#menuL").innerHTML = menu.map((m, i) => `<div class="menu-sat" data-i="${i}">
-      <input class="e" value="${esc(m.etiket)}" placeholder="Etiket"><input class="h" list="hedefL" value="${esc(m.hedef)}" placeholder=":/page/x.mu">
-      <div class="ok"><button class="ince yuk">↑</button><button class="ince asa">↓</button><button class="ince tehlike sil">✕</button></div></div>`).join("") || '<div class="ipucu">Menü boş.</div>';
+      <span class="tut" title="Sürükle">⠿</span>
+      <div class="alanlar"><input class="e" value="${esc(m.etiket)}" placeholder="Görünen ad"><input class="h" list="hedefL" value="${esc(m.hedef)}" placeholder=":/page/x.mu"></div>
+      <button class="ince sil" title="Kaldır">✕</button></div>`).join("") || '<div class="ipucu">Menü boş.</div>';
     $$(".menu-sat").forEach(r => {
       const i = +r.dataset.i;
       $(".e", r).oninput = e => menu[i].etiket = e.target.value;
       $(".h", r).oninput = e => menu[i].hedef = e.target.value;
-      $(".yuk", r).onclick = () => { if (i > 0) { [menu[i - 1], menu[i]] = [menu[i], menu[i - 1]]; ciz(); } };
-      $(".asa", r).onclick = () => { if (i < menu.length - 1) { [menu[i + 1], menu[i]] = [menu[i], menu[i + 1]]; ciz(); } };
       $(".sil", r).onclick = () => { menu.splice(i, 1); ciz(); };
+      $(".tut", r).addEventListener("pointerdown", e => surukle(e, r));
     });
+  };
+  const surukle = (e, r) => {
+    e.preventDefault();
+    const kap = $("#menuL"); r.classList.add("tasiniyor");
+    const tut = document;  // satır DOM'da yer değiştirince pointer capture düşüyor, belgeyi dinle
+    const hareket = ev => {
+      const alt = [...kap.querySelectorAll(".menu-sat:not(.tasiniyor)")].find(x => { const b = x.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+      alt ? kap.insertBefore(r, alt) : kap.appendChild(r);
+    };
+    const birak = () => {
+      tut.removeEventListener("pointermove", hareket); tut.removeEventListener("pointerup", birak); tut.removeEventListener("pointercancel", birak);
+      r.classList.remove("tasiniyor");
+      menu = [...kap.querySelectorAll(".menu-sat")].map(x => menu[+x.dataset.i]); ciz();
+    };
+    tut.addEventListener("pointermove", hareket); tut.addEventListener("pointerup", birak); tut.addEventListener("pointercancel", birak);
   };
   ciz();
   $("#mEkle").onclick = () => { menu.push({ etiket: "", hedef: "" }); ciz(); };
