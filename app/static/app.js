@@ -119,7 +119,7 @@ function liste(tur) {
     $("#lst").innerHTML = f.length ? f.map(x => `
       <div class="oge" data-id="${x.id}">
         <div class="b"><b>${esc(x.baslik)}</b><small>${tarihKisa(x.tarih)} · /page/${esc(x.yol)}.mu · ${kb(x.boyut || 0)}</small></div>
-        <span class="rozet ${x.durum === "yayinda" ? "yayin" : "taslak"}">${x.durum === "yayinda" ? "yayında" : "taslak"}</span>
+        ${(D.ayarlar.menu || []).some(m => m.hedef === ":/page/" + x.yol + ".mu") ? '<span class="rozet">menüde</span>' : ""}<span class="rozet ${x.durum === "yayinda" ? "yayin" : "taslak"}">${x.durum === "yayinda" ? "yayında" : "taslak"}</span>
       </div>`).join("") : `<div class="ipucu" style="padding:10px">Henüz ${ad.toLowerCase()} yok.</div>`;
     $$(".oge", $("#lst")).forEach(o => o.onclick = () => sekme(tur + "/" + o.dataset.id));
   };
@@ -336,6 +336,7 @@ async function editor(x) {
       <div><label>Durum</label><select id="fS"><option value="taslak">Taslak</option><option value="yayinda">Yayında</option></select></div>
     </div>
     <div class="yollink" id="yolG"></div>
+    <div class="secenek"><input type="checkbox" id="fM"><span>Ana menüde göster</span></div>
     <details class="ayrinti"><summary>Ayrıntılar (dosya adı, klasör, tür, önbellek)</summary>
     <div class="satir">
       <div><label>Klasör</label><input id="fK" list="klasorL" value="${esc(parca.length > 1 ? parca.slice(0, -1).join("/") : (yeni && tur === "yazi" ? "blog" : ""))}" placeholder="boş = kök"><datalist id="klasorL">${klasorler.map(k => `<option value="${esc(k)}">`).join("")}</datalist></div>
@@ -355,6 +356,9 @@ async function editor(x) {
     </div>
     <div id="sag" class="gorunmez"><div class="telefon"><div class="ekran" id="onz"></div></div></div>
   </div>`;
+  const menude = (D.ayarlar.menu || []).some(m => m.hedef === ":/page/" + veri.yol + ".mu");
+  $("#fM").checked = yeni ? tur === "sayfa" : menude;
+  $("#fM").addEventListener("change", () => kirli = true);
   $("#fTur").value = tur; $("#fS").value = veri.durum; $("#fO").value = veri.onbellek ?? "";
   const arac = $("#arac");
   ARAC.forEach(a => {
@@ -396,7 +400,7 @@ async function editor(x) {
   async function kaydet() {
     const govde = {
       id: veri.id, tur: $("#fTur").value, baslik: $("#fB").value, klasor: $("#fK").value,
-      dosya: $("#fD").value, tarih: $("#fT").value, durum: $("#fS").value, onbellek: $("#fO").value, govde: $("#govde").value
+      dosya: $("#fD").value, tarih: $("#fT").value, durum: $("#fS").value, menude: $("#fM").checked, onbellek: $("#fO").value, govde: $("#govde").value
     };
     try {
       const r = await api("/api/icerik", govde);

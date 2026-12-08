@@ -413,6 +413,19 @@ def icerik_kaydet():
     d = [k for k in d if k["id"] != id_] + [kayit]
     yaz(os.path.join(CMS, "dizin.json"), d)
 
+    # ana menü bağlantısı
+    if "menude" in j:
+        a = ayarlar()
+        eski_h = {f":/page/{y}.mu" for y in ([eski["yol"]] if eski else []) + eski_yollar}
+        yeni_h = f":/page/{yol}.mu"
+        menu = [m for m in a.get("menu", []) if m.get("hedef") not in eski_h | {yeni_h}]
+        if j.get("menude") and durum_ == "yayinda":
+            onceki = next((m for m in a.get("menu", []) if m.get("hedef") in eski_h | {yeni_h}), None)
+            konum = a.get("menu", []).index(onceki) if onceki else len(menu)
+            menu.insert(min(konum, len(menu)), {"etiket": (onceki or {}).get("etiket") if onceki and eski and onceki.get("etiket") != eski.get("baslik") else baslik, "hedef": yeni_h})
+        a["menu"] = menu
+        yaz(os.path.join(CMS, "site.json"), a)
+
     if durum_ == "yayinda":
         stub_yaz(yol)
         for y in eski_yollar:
