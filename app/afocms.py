@@ -268,6 +268,29 @@ class Sayfa:
 
 # ---------------- durum ----------------
 
+def guc_durum():
+    """('Şebeke · %97' | 'Pil · %64', pilde_mi) — pil yoksa (None, False)."""
+    kok = "/sys/class/power_supply"
+    try:
+        adlar = os.listdir(kok)
+    except Exception:
+        return None, False
+    yuzde, ac = None, None
+    for n in adlar:
+        try:
+            tip = open(os.path.join(kok, n, "type")).read().strip()
+            if tip == "Battery" and yuzde is None:
+                yuzde = int(open(os.path.join(kok, n, "capacity")).read().strip())
+            elif tip == "Mains":
+                ac = open(os.path.join(kok, n, "online")).read().strip() == "1"
+        except Exception:
+            pass
+    if yuzde is None:
+        return None, False
+    pilde = ac is False
+    return (f"Pil · %{yuzde}" if pilde else f"Şebeke · %{yuzde}"), pilde
+
+
 def lora_durum():
     os.makedirs(ONB, exist_ok=True)
     f = os.path.join(ONB, "lora.json")
@@ -362,6 +385,9 @@ def ana_sayfa(a, d):
             renk = v if deg not in ("OFFLINE", "?") else "f80"
             nokta = "🟢" if deg == "ONLINE" else ("🔴" if deg == "OFFLINE" else "")
             s.p(f"{ik} `F{sk}{ad}{NB * (9 - len(ad))}`f `F{renk}{deg}`f {nokta}".rstrip())
+        g, pilde = guc_durum()
+        if g:
+            s.p(f"{'🔋' if pilde else '🔌'} `F{sk}Güç{NB * 6}`f `F{'f80' if pilde else v}{g}`f")
     if a.get("ust_metin"):
         s.p("")
         s.p(sar_govde(a["ust_metin"], s.W))

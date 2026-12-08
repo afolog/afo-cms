@@ -1,0 +1,192 @@
+#!/bin/bash
+# acil-mod — afo-server'ı acil durum sunucusuna çevirir.
+#
+#   acil-mod ac           Acil modu aç (güç tasarrufu, gereksiz konteynerler durur, gece kapanması iptal)
+#   acil-mod kapat        Normale dön (her şey eski haline)
+#   acil-mod durum        Pil, şebeke, modem, servisler
+#   acil-mod hotspot [sn] Sunucu kendi Wi-Fi'ını açar (modem yokken). sn verilirse o kadar sonra kapanır (test)
+#   acil-mod hotspot-kapat
+#   acil-mod bekci        (servis) Elektrik gidince otomatik açar, gelince kapatır
+#
+# Ayar: /etc/acil-mod.conf   Durum: /var/lib/acil-mod/
+set -u
+CONF=/etc/acil-mod.conf
+D=/var/lib/acil-mod
+[ -f "$CONF" ] && . "$CONF"
+ROUTER=${ROUTER:-192.168.1.1}
+SUNUCU_IP=${SUNUCU_IP:-192.168.1.40}
+T3_IP=${T3_IP:-192.168.1.50}
+T3_MAC=${T3_MAC:-}
+IFACE=${IFACE:-wlp6s0}
+KORU=${KORU:-"rns-cms caddy"}
+CRON=${CRON:-/etc/cron.d/afo-gece-kapat}
+HS=acil-hotspot
+
+log() { echo "$*"; logger -t acil-mod "$*"; }
+root() { [ "$(id -u)" = 0 ] || { echo "sudo ile çalıştır: sudo acil-mod $*"; exit 1; }; }
+
+pil() { cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -1; }
+sebeke() {  # 1 = prizde, 0 = pilde
+  for p in /sys/class/power_supply/*; do
+    [ "$(cat "$p/type" 2>/dev/null)" = Mains ] && { cat "$p/online"; return; }
+  done
+  echo 1
+}
+modem() { ping -c1 -W2 "$ROUTER" >/dev/null 2>&1; }
+hotspot_acik() { nmcli -t -f NAME con show --active 2>/dev/null | grep -qx "$HS"; }
+
+ac() {
+  root ac
+  mkdir -p "$D"
+  [ -f "$D/aktif" ] && { log "Acil mod zaten açık"; return; }
+  log "== ACİL MOD AÇILIYOR"
+  echo "${1:-elle}" > "$D/aktif"
+
+  # 1) Gece kapanması iptal
+  if [ -f "$CRON" ]; then mv "$CRON" "$D/gece-kapat.cron"; log "Gece kapanması durduruldu"; fi
+
+  # 2) Gerekli olmayan konteynerler
+  : > "$D/durdurulan"
+  for c in $(docker ps --format '{{.Names}}' 2>/dev/null); do
+    case " $KORU " in *" $c "*) continue;; esac
+    echo "$c" >> "$D/durdurulan"
+  done
+  if [ -s "$D/durdurulan" ]; then
+    docker stop -t 20 $(cat "$D/durdurulan") >/dev/null 2>&1
+    log "Durdurulan konteyner: $(wc -l < "$D/durdurulan") ($(tr '\n' ' ' < "$D/durdurulan"))"
+  fi
+
+  # 3) Arka plan güncellemeleri
+  : > "$D/timer"
+  for t in apt-daily.timer apt-daily-upgrade.timer snapd.refresh.timer fwupd-refresh.timer motd-news.timer man-db.timer; do
+    systemctl is-active -q "$t" 2>/dev/null && { systemctl stop "$t"; echo "$t" >> "$D/timer"; }
+  done
+
+  # 4) Güç profili
+  if command -v powerprofilesctl >/dev/null; then
+    powerprofilesctl get > "$D/profil" 2>/dev/null && powerprofilesctl set power-saver 2>/dev/null && log "Güç profili: power-saver"
+  elif command -v asusctl >/dev/null; then
+    asusctl profile -p 2>/dev/null | grep -oE '(Quiet|Balanced|Performance)' | tail -1 > "$D/asusprofil"
+    asusctl profile -P Quiet >/dev/null 2>&1 && log "Güç profili: Quiet"
+  fi
+
+  # 5) Ekran, Bluetooth kapalı; pil sınırı %100 (sonuna kadar dolsun)
+  for b in /sys/class/backlight/*; do
+    [ -e "$b/brightness" ] || continue
+    echo "$b $(cat "$b/brightness")" >> "$D/parlaklik"; echo 0 > "$b/brightness"
+  done
+  if rfkill list bluetooth 2>/dev/null | grep -q "Soft blocked: no"; then rfkill block bluetooth; touch "$D/bt"; fi
+  for b in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
+    [ -w "$b" ] || continue
+    cat "$b" > "$D/sarj-sinir"; echo 100 > "$b" 2>/dev/null
+  done
+
+  # 6) Hayati servisler ayakta
+  for s in rnsd nomadnet afo-grup; do
+    systemctl list-unit-files "$s.service" >/dev/null 2>&1 && systemctl start "$s" 2>/dev/null
+  done
+  for c in $KORU; do docker start "$c" >/dev/null 2>&1; done
+  log "Acil mod açık. Pil: %$(pil)"
+}
+
+kapat() {
+  root kapat
+  [ -f "$D/aktif" ] || { log "Acil mod zaten kapalı"; return; }
+  log "== ACİL MOD KAPANIYOR"
+  hotspot_acik && hotspot_kapat
+  [ -f "$D/gece-kapat.cron" ] && mv "$D/gece-kapat.cron" "$CRON" && log "Gece kapanması geri açıldı"
+  if [ -s "$D/durdurulan" ]; then
+    docker start $(cat "$D/durdurulan") >/dev/null 2>&1
+    log "Konteynerler başlatıldı: $(wc -l < "$D/durdurulan")"
+  fi
+  [ -s "$D/timer" ] && systemctl start $(cat "$D/timer") 2>/dev/null
+  if [ -s "$D/profil" ]; then powerprofilesctl set "$(cat "$D/profil")" 2>/dev/null
+  elif [ -s "$D/asusprofil" ]; then asusctl profile -P "$(cat "$D/asusprofil")" >/dev/null 2>&1; fi
+  [ -s "$D/parlaklik" ] && while read -r b v; do echo "$v" > "$b/brightness" 2>/dev/null; done < "$D/parlaklik"
+  [ -f "$D/bt" ] && rfkill unblock bluetooth
+  if [ -s "$D/sarj-sinir" ]; then
+    for b in /sys/class/power_supply/BAT*/charge_control_end_threshold; do cat "$D/sarj-sinir" > "$b" 2>/dev/null; done
+  fi
+  rm -f "$D"/aktif "$D"/durdurulan "$D"/timer "$D"/profil "$D"/asusprofil "$D"/parlaklik "$D"/bt "$D"/sarj-sinir
+  log "Normal moda dönüldü"
+}
+
+hotspot() {
+  root hotspot
+  command -v nmcli >/dev/null || { log "NetworkManager yok, hotspot açılamaz"; return 1; }
+  nmcli -t -f NAME con show | grep -qx "$HS" || { log "Hotspot kurulmamış: sudo ./acil/kur-acil.sh"; return 1; }
+  hotspot_acik && { log "Hotspot zaten açık"; return 0; }
+  mkdir -p "$D"
+  nmcli -t -f NAME,DEVICE con show --active | grep ":$IFACE$" | cut -d: -f1 | grep -vx "$HS" > "$D/eski-wifi"
+  echo "Hotspot açılıyor. SSH bağlantın kopabilir."
+  [ -n "${1:-}" ] && echo "$1 sn sonra ev Wi-Fi'ına geri döner."
+  # SSH kopsa da yarıda kalmasın diye ayrı oturumda
+  setsid -f /usr/local/bin/acil-mod _hotspot "${1:-}" >/dev/null 2>&1
+}
+
+_hotspot() {
+  log "Hotspot açılıyor (ev Wi-Fi adıyla; sunucu $SUNUCU_IP)"
+  if nmcli con up "$HS" >/dev/null 2>&1; then
+    log "Hotspot açık. Telefonlar ve T3 kendiliğinden bağlanır."
+    sleep 40; systemctl restart rnsd; sleep 8; systemctl restart nomadnet afo-grup 2>/dev/null
+  else
+    log "Hotspot açılamadı"
+    E=$(head -1 "$D/eski-wifi" 2>/dev/null); [ -n "$E" ] && nmcli con up "$E" >/dev/null 2>&1
+    return 1
+  fi
+  if [ -n "${1:-}" ]; then
+    log "$1 sn sonra kapanacak (test)"
+    sleep "$1"; hotspot_kapat
+  fi
+}
+
+hotspot_kapat() {
+  root hotspot-kapat
+  hotspot_acik || return 0
+  nmcli con down "$HS" >/dev/null 2>&1
+  E=$(head -1 "$D/eski-wifi" 2>/dev/null)
+  if [ -n "$E" ]; then nmcli con up "$E" >/dev/null 2>&1; else nmcli dev connect "$IFACE" >/dev/null 2>&1; fi
+  log "Hotspot kapandı, ev Wi-Fi'ına dönüldü"
+  ( sleep 30; systemctl restart rnsd; sleep 8; systemctl restart nomadnet afo-grup 2>/dev/null ) &
+}
+
+durum() {
+  echo "Acil mod : $([ -f "$D/aktif" ] && echo "AÇIK ($(cat "$D/aktif"))" || echo kapalı)"
+  echo "Güç      : $([ "$(sebeke)" = 1 ] && echo şebeke || echo PİL) · %$(pil)"
+  echo "Modem    : $(modem && echo var || echo YOK)"
+  echo "Hotspot  : $(hotspot_acik && echo açık || echo kapalı)"
+  echo "T3       : $(ping -c1 -W2 "$T3_IP" >/dev/null 2>&1 && echo "erişiliyor ($T3_IP)" || echo yok)"
+  for s in rnsd nomadnet afo-grup; do printf "%-9s: %s\n" "$s" "$(systemctl is-active "$s" 2>/dev/null)"; done
+  echo "Konteyner: $(docker ps -q 2>/dev/null | wc -l) çalışıyor"
+  [ -s "$D/durdurulan" ] && echo "Durdurulan: $(tr '\n' ' ' < "$D/durdurulan")"
+  [ -f "$CRON" ] && echo "Gece kapanma: açık" || echo "Gece kapanma: KAPALI"
+}
+
+bekci() {
+  # Elektrik 2 dk gitmişse acil mod; modem de yoksa hotspot.
+  # Elektrik 5 dk geri gelmişse (otomatik açıldıysa) kapat.
+  pilde=0; prizde=0; modemsiz=0
+  while true; do
+    if [ "$(sebeke)" = 0 ]; then pilde=$((pilde+1)); prizde=0; else prizde=$((prizde+1)); pilde=0; fi
+    if [ -f "$D/aktif" ] && ! hotspot_acik && ! modem; then modemsiz=$((modemsiz+1)); else modemsiz=0; fi
+    [ $pilde -eq 4 ] && [ ! -f "$D/aktif" ] && ac otomatik
+    [ $modemsiz -eq 4 ] && [ "$(sebeke)" = 0 ] && hotspot
+    if [ $prizde -eq 10 ] && [ "$(cat "$D/aktif" 2>/dev/null)" = otomatik ]; then
+      kapat
+      sleep 60
+      # modem hâlâ yoksa (ör. modem geç açılıyor) hotspot'a geri dönme; elle karar
+    fi
+    sleep 30
+  done
+}
+
+case "${1:-durum}" in
+  ac|aç) ac elle ;;
+  kapat) kapat ;;
+  durum) durum ;;
+  hotspot) hotspot "${2:-}" ;;
+  hotspot-kapat) hotspot_kapat ;;
+  _hotspot) _hotspot "${2:-}" ;;
+  bekci) mkdir -p "$D"; bekci ;;
+  *) sed -n '2,10p' "$0" ;;
+esac
