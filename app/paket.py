@@ -27,7 +27,15 @@ VARSAYILAN_KAYNAK = [
     {"id": "rns", "ad": "Reticulum (rns)", "tur": "pypi", "repo": "rns", "filtre": "", "beta": False, "acik": True},
     {"id": "lxmf", "ad": "LXMF", "tur": "pypi", "repo": "lxmf", "filtre": "", "beta": False, "acik": True},
     {"id": "nomadnet", "ad": "NomadNet", "tur": "pypi", "repo": "nomadnet", "filtre": "", "beta": False, "acik": True},
+    # Linux internetsiz kurulum için gerekenler (saf Python; cryptography yoksa RNS kendi şifrelemesini kullanır)
+    {"id": "pyserial", "ad": "pyserial", "tur": "pypi", "repo": "pyserial", "filtre": r"none-any\.whl$", "beta": False, "acik": True, "grup": "linux"},
+    {"id": "urwid", "ad": "urwid", "tur": "pypi", "repo": "urwid", "filtre": r"none-any\.whl$", "beta": False, "acik": True, "grup": "linux"},
+    {"id": "wcwidth", "ad": "wcwidth", "tur": "pypi", "repo": "wcwidth", "filtre": r"py3-none-any\.whl$", "beta": False, "acik": True, "grup": "linux"},
+    {"id": "qrcode", "ad": "qrcode", "tur": "pypi", "repo": "qrcode", "filtre": r"none-any\.whl$", "beta": False, "acik": True, "grup": "linux"},
+    {"id": "typing-extensions", "ad": "typing_extensions", "tur": "pypi", "repo": "typing-extensions", "filtre": r"none-any\.whl$", "beta": False, "acik": True, "grup": "linux"},
 ]
+LINUX_PAKET = ("rns", "lxmf", "nomadnet", "pyserial", "urwid", "wcwidth", "qrcode", "typing-extensions")
+SILINEN_F = os.path.join(CMS, "paket-silinen.json")
 
 _kilit = threading.Lock()
 _calisiyor = {"durum": False, "simdi": ""}
@@ -54,7 +62,22 @@ def kaynaklar():
     if k is None:
         k = json.loads(json.dumps(VARSAYILAN_KAYNAK))
         _yaz(KAYNAK_F, k)
+        return k
+    # sonradan eklenen varsayılanlar (silinmedikçe)
+    silinen = set(_oku(SILINEN_F, []) or [])
+    var = {x["id"] for x in k}
+    yeni = [json.loads(json.dumps(x)) for x in VARSAYILAN_KAYNAK if x["id"] not in var and x["id"] not in silinen]
+    if yeni:
+        k += yeni
+        _yaz(KAYNAK_F, k)
     return k
+
+
+def kaynak_sil(id_):
+    _yaz(KAYNAK_F, [x for x in kaynaklar() if x["id"] != id_])
+    s = set(_oku(SILINEN_F, []) or [])
+    s.add(id_)
+    _yaz(SILINEN_F, sorted(s))
 
 
 def kaynak_kaydet(k):
@@ -161,6 +184,74 @@ def kaynak_isle(k):
                     dosyalar=meta["dosyalar"], hata="", kontrol=int(time.time()))
 
 
+KUR_SH = r"""#!/bin/sh
+# Afo Node · Reticulum + LXMF + NomadNet internetsiz kurulum (Linux)
+# Kullanım:  sh kur.sh
+set -e
+cd "$(dirname "$0")"
+command -v python3 >/dev/null || { echo "python3 gerekli"; exit 1; }
+if python3 -m pip --version >/dev/null 2>&1; then
+  python3 -m pip install --user --no-index --no-deps --force-reinstall *.whl 2>/dev/null \
+    || python3 -m pip install --user --break-system-packages --no-index --no-deps --force-reinstall *.whl
+else
+  echo "pip yok: dosyalar ~/.local/share/afo-reticulum içine açılıyor"
+  python3 - <<'PY'
+import zipfile, glob, os, configparser
+kok = os.path.expanduser("~/.local/share/afo-reticulum/lib")
+kutu = os.path.expanduser("~/.local/bin")
+os.makedirs(kok, exist_ok=True); os.makedirs(kutu, exist_ok=True)
+for w in glob.glob("*.whl"):
+    z = zipfile.ZipFile(w); z.extractall(kok)
+    for n in z.namelist():
+        if n.endswith(".dist-info/entry_points.txt"):
+            c = configparser.ConfigParser(); c.read_string(z.read(n).decode())
+            for ad, hedef in (c["console_scripts"].items() if c.has_section("console_scripts") else []):
+                mod, fn = hedef.split(":")
+                p = os.path.join(kutu, ad)
+                open(p, "w").write('#!/bin/sh\nPYTHONPATH="%s${PYTHONPATH:+:$PYTHONPATH}" exec python3 -c "import sys;sys.argv[0]=\'%s\';from %s import %s as m;sys.exit(m())" "$@"\n' % (kok, ad, mod, fn))
+                os.chmod(p, 0o755)
+PY
+fi
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.profile"; export PATH="$HOME/.local/bin:$PATH";; esac
+echo
+echo "Kuruldu. Yeni terminal aç ya da:  export PATH=\"\$HOME/.local/bin:\$PATH\""
+echo "Dene:  rnsd --version   ·   nomadnet"
+"""
+
+
+def linux_paketi():
+    """rns/lxmf/nomadnet + bağımlılık whl'lerini tek tar.gz yapar (internetsiz kurulum)."""
+    import tarfile, io as _io
+    st = durum().get("k", {})
+    dosyalar, surumler = [], []
+    for i in LINUX_PAKET:
+        for x in st.get(i, {}).get("dosyalar", []):
+            p = os.path.join(KOK, i, x["ad"])
+            if os.path.isfile(p):
+                dosyalar.append(p)
+        if i in ("rns", "lxmf", "nomadnet") and st.get(i, {}).get("surum"):
+            surumler.append(f"{i} {st[i]['surum']}")
+    if not any(os.path.basename(p).startswith("rns-") for p in dosyalar):
+        return
+    klasor = os.path.join(KOK, "linux")
+    os.makedirs(klasor, exist_ok=True)
+    ad = "afo-reticulum-linux.tar.gz"
+    hedef = os.path.join(klasor, ad)
+    imza = "|".join(sorted(os.path.basename(p) for p in dosyalar))
+    eski = st.get("linux", {})
+    if eski.get("imza") != imza or not os.path.isfile(hedef):
+        tmp = hedef + ".part"
+        with tarfile.open(tmp, "w:gz") as t:
+            for p in dosyalar:
+                t.add(p, arcname="afo-reticulum-linux/" + os.path.basename(p))
+            b = KUR_SH.encode()
+            ti = tarfile.TarInfo("afo-reticulum-linux/kur.sh"); ti.size = len(b); ti.mode = 0o755; ti.mtime = int(time.time())
+            t.addfile(ti, _io.BytesIO(b))
+        os.replace(tmp, hedef)
+    _durum_guncelle("linux", surum=" · ".join(surumler), tarih=time.strftime("%Y-%m-%d"), beta=False, imza=imza,
+                    dosyalar=[{"ad": ad, "boyut": os.path.getsize(hedef), "sha256": ""}], hata="", kontrol=int(time.time()))
+
+
 def kontrol(sadece=None):
     """Tüm açık kaynakları kontrol et (ya da tek birini)."""
     if not _kilit.acquire(blocking=False):
@@ -185,13 +276,17 @@ def kontrol(sadece=None):
             # kapatılan / silinen kaynakların dosyaları
             if os.path.isdir(KOK):
                 for d in os.listdir(KOK):
-                    if d not in acik_idler:
+                    if d not in acik_idler and d != "linux":
                         import shutil
                         shutil.rmtree(os.path.join(KOK, d), ignore_errors=True)
             d = durum()
-            d["k"] = {i: v for i, v in d.get("k", {}).items() if i in acik_idler}
+            d["k"] = {i: v for i, v in d.get("k", {}).items() if i in acik_idler or i == "linux"}
             d["son"] = int(time.time())
             _yaz(DURUM_F, d)
+        try:
+            linux_paketi()
+        except Exception as e:
+            _durum_guncelle("linux", hata=str(e)[:200])
         return True
     finally:
         _calisiyor.update(durum=False, simdi="")

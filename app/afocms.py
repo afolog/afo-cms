@@ -182,7 +182,7 @@ def baslik_satirlari(t, sol, sag="", alt=""):
 
 IKONLAR = {"yazilar": "📝", "hava": "🌤️", "piyasa": "💱", "deprem": "🌍", "haber": "📰", "defter": "✍️",
            "sinyal": "📶", "ag": "📻", "lora": "📻", "hakkinda": "ℹ️", "yonetim": "🔐", "acil": "🚨",
-           "ilce": "🏞️", "harita": "🗺️", "paket": "📦", "oku": "📖"}
+           "ilce": "🏞️", "harita": "🗺️", "paket": "📦", "oku": "📖", "kurulum": "🐧"}
 
 
 def ikon(m):

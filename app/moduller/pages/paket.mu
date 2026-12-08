@@ -108,7 +108,33 @@ except Exception:
 
 yok = True
 w = max(12, afo.W - 14)
+
+
+def dosya_yaz(id_, x, surum):
+    et = kisalt(x["ad"], surum, w)
+    yol = f":/file/paketler/{id_}/{x['ad']}"
+    if tur == "hizli" or x["boyut"] <= sinir:
+        ek = f" · {sure(x['boyut'], bps)}" if tur != "hizli" else ""
+        P(f"`F{afo.YESIL}`[⬇ {et}`{yol}]`f")
+        P(f"`F{afo.SOLUK}   {boyut(x['boyut'])}{ek}`f")
+    else:
+        P(f"`F{afo.SOLUK}🔒 {et}`f")
+        P(f"`F{afo.SOLUK}   {boyut(x['boyut'])} · LoRa'da {sure(x['boyut'], bps)}`f")
+    P("")
+
+
+lx = d.get("k", {}).get("linux", {})
+if lx.get("dosyalar"):
+    yok = False
+    P(f"`F{afo.KEHRIBAR}`!🐧 LİNUX KURULUM PAKETİ`!`f")
+    afo.soluk(lx.get("surum", "") + " · bağımlılıklar dahil, internetsiz kurulur")
+    for x in lx["dosyalar"]:
+        dosya_yaz("linux", x, "")
+P(f"🐧 `F{afo.YESIL}`[Linux kurulum rehberi`:/page/kurulum.mu]`f")
+P("")
 for k in kaynak:
+    if k.get("grup") == "linux":
+        continue
     st = d.get("k", {}).get(k.get("id"), {})
     dosyalar = st.get("dosyalar") or []
     if not k.get("acik") or not dosyalar:
@@ -121,16 +147,7 @@ for k in kaynak:
         t = f"{t[8:10]}.{t[5:7]}.{t[:4]}"
     afo.satir("Sürüm", f"{s} · {t}" if t else s, "🏷️", w=7)
     for x in dosyalar:
-        et = kisalt(x["ad"], st.get("surum"), w)
-        yol = f":/file/paketler/{k['id']}/{x['ad']}"
-        if tur == "hizli" or x["boyut"] <= sinir:
-            ek = f" · {sure(x['boyut'], bps)}" if tur != "hizli" else ""
-            P(f"`F{afo.YESIL}`[⬇ {et}`{yol}]`f")
-            P(f"`F{afo.SOLUK}   {boyut(x['boyut'])}{ek}`f")
-        else:
-            P(f"`F{afo.SOLUK}🔒 {et}`f")
-            P(f"`F{afo.SOLUK}   {boyut(x['boyut'])} · LoRa'da {sure(x['boyut'], bps)}`f")
-        P("")
+        dosya_yaz(k["id"], x, st.get("surum"))
 
 if yok:
     afo.soluk("Henüz paket yok. Sunucu internete bağlanınca indirir.")

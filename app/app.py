@@ -699,7 +699,7 @@ def _paket_ozet():
 @giris_gerekli
 def paket_liste():
     return jsonify(kaynaklar=_paket_ozet(), son=paket.durum().get("son", 0), calisiyor=paket.calisiyor(),
-                   toplam=paket.toplam())
+                   toplam=paket.toplam(), linux=paket.durum().get("k", {}).get("linux"))
 
 
 @app.post("/api/paketler/kontrol")
@@ -750,7 +750,7 @@ def paket_kaynak():
 @app.delete("/api/paketler/kaynak/<id_>")
 @giris_gerekli
 def paket_kaynak_sil(id_):
-    paket.kaynak_kaydet([k for k in paket.kaynaklar() if k["id"] != id_])
+    paket.kaynak_sil(id_)
     shutil.rmtree(os.path.join(paket.KOK, id_), ignore_errors=True)
     d = paket.durum()
     d.get("k", {}).pop(id_, None)
@@ -770,21 +770,51 @@ def paket_indir(id_, ad):
 
 @app.get("/indir")
 def indir_sayfa():
-    """Herkese açık indirme sayfası (yerel ağ / misafir Wi-Fi)."""
+    """Herkese açık indirme sayfası (yerel ağ / misafir Wi-Fi) + Linux kurulum rehberi."""
     from html import escape as e
+    sys.path.insert(0, os.path.join(BURADA, "moduller", "lib"))
+    from kurulum_rehber import REHBER
+    st = paket.durum().get("k", {})
+
+    def dosya_li(id_, x):
+        return (f"<li><a href='/paket/{e(id_)}/{e(x['ad'])}'>{e(x['ad'])}</a> "
+                f"<small>{x['boyut'] / 1048576:.1f} MB</small></li>")
+
     satir = []
+    lx = st.get("linux", {})
+    if lx.get("dosyalar"):
+        satir.append(f"<h2>🐧 Linux kurulum paketi <small>{e(lx.get('surum', ''))}</small></h2><ul>"
+                     + "".join(dosya_li("linux", x) for x in lx["dosyalar"]) + "</ul>"
+                     "<p><small>Bağımlılıklar dahil, internetsiz kurulur. Aşağıdaki rehbere bak.</small></p>")
     for k in _paket_ozet():
-        if not k.get("acik") or not k.get("dosyalar"):
+        if not k.get("acik") or not k.get("dosyalar") or k.get("grup") == "linux":
             continue
-        satir.append(f"<h2>{e(k['ad'])} <small>{e(k.get('surum') or '')}{' beta' if k.get('beta') else ''} · {e(k.get('tarih') or '')}</small></h2><ul>")
-        for x in k["dosyalar"]:
-            satir.append(f"<li><a href='/paket/{e(k['id'])}/{e(x['ad'])}'>{e(x['ad'])}</a> <small>{x['boyut'] / 1048576:.1f} MB</small></li>")
+        satir.append(f"<h2>{e(k['ad'])} <small>{e(k.get('surum') or '')}{' beta' if k.get('beta') and 'beta' not in str(k.get('surum')).lower() else ''} · {e(k.get('tarih') or '')}</small></h2><ul>")
+        satir.extend(dosya_li(k["id"], x) for x in k["dosyalar"])
         satir.append("</ul>")
     govde = "".join(satir) or "<p>Henüz paket yok.</p>"
+    r = ["<h1 id=linux>🐧 Linux kurulum</h1>"]
+    for tur, x in REHBER:
+        if tur == "h":
+            r.append(f"<h2>{e(x)}</h2>")
+        elif tur == "p":
+            r.append(f"<p>{e(x)}</p>")
+        elif tur == "k":
+            r.append(f"<pre class=k><code>{e(x)}</code><button>Kopyala</button></pre>")
+        elif tur == "blok":
+            r.append(f"<pre class=k><code>{e(chr(10).join(x))}</code><button>Kopyala</button></pre>")
+        elif tur == "dosya":
+            fs = [f for f in st.get(x, {}).get("dosyalar", []) if x != "meshchat" or f["ad"].lower().endswith(".appimage")]
+            r.append("<ul>" + "".join(dosya_li(x, f) for f in fs) + "</ul>" if fs else "<p><small>(dosya henüz inmedi)</small></p>")
+    rehber = "".join(r)
     return Response(f"""<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Afo Node · Paketler</title><style>body{{font:15px system-ui;background:#0b0f0b;color:#ddd;max-width:720px;margin:auto;padding:16px}}
-h1{{color:#3f3;font-size:20px}}h2{{font-size:16px;margin:22px 0 6px}}small{{color:#888;font-weight:400}}a{{color:#6cf;word-break:break-all}}li{{margin:6px 0}}</style>
-<h1>📦 Afo Node · Paketler</h1><p><small>İnternet olmasa da buradan indirilebilir. APK'yı kurmak için telefonda "bilinmeyen kaynaklar" izni gerekir.</small></p>{govde}""",
+h1{{color:#3f3;font-size:20px;margin-top:28px}}h2{{font-size:16px;margin:22px 0 6px}}small{{color:#888;font-weight:400}}a{{color:#6cf;word-break:break-all}}li{{margin:6px 0}}
+pre.k{{position:relative;background:#111a11;border:1px solid #243;border-radius:8px;padding:10px 70px 10px 10px;overflow-x:auto;margin:8px 0}}
+pre.k code{{font:13px ui-monospace,monospace;color:#7f7}}pre.k button{{position:absolute;top:6px;right:6px;background:#1d3;color:#000;border:0;border-radius:6px;padding:4px 8px;font-size:12px}}</style>
+<h1>📦 Afo Node · Paketler</h1><p><small>İnternet olmasa da buradan indirilebilir. <a href="#linux">Linux kurulum rehberi ↓</a></small></p>{govde}{rehber}
+<script>document.querySelectorAll("pre.k button").forEach(b=>b.onclick=()=>{{const t=b.previousElementSibling.textContent;
+(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>b.textContent="✓",()=>{{const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();document.execCommand("copy");a.remove();b.textContent="✓"}})}})</script>""",
                     mimetype="text/html")
 
 
