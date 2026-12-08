@@ -240,17 +240,19 @@ class Sayfa:
             self.kutu(buyuk(kucuk), time.strftime("%H:%M"))
 
     def alt(self, geri=True):
+        sk, v = self.t["s"], self.t["v"]
         self.p("")
         self.p(cizgi_satiri(self.t))
+        self.p("")
         if geri:
-            self.p(f"`a🏠 `F{self.t['v']}`[Ana menü`:/page/index.mu]`f")
-        if self.a.get("alt_metin"):
+            self.p(f"`c🏠 `F{v}`[Ana menü`:/page/index.mu]`f")
             self.p("")
-            self.p(sar_govde(self.a["alt_metin"], self.W))
+        if self.a.get("alt_metin"):
+            self.p("`a" + sar_govde(self.a["alt_metin"], self.W))
             self.p("``")
         elif self.a.get("alt_baslik"):
-            self.p(f"`c`F{self.t['s']}{self.a['baslik']} · {self.a['alt_baslik']}`f")
-            self.p("`a")
+            self.p(f"`c`F{sk}{self.a['baslik']} · {self.a['alt_baslik']}`f")
+        self.p("`a")
 
 
 # ---------------- durum ----------------
