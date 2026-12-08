@@ -161,6 +161,8 @@ def moduller_kur():
         os.makedirs(hedef_kok, exist_ok=True)
         for f in sorted(os.listdir(kaynak)):
             src, dst = os.path.join(kaynak, f), os.path.join(hedef_kok, f)
+            if not os.path.isfile(src) or f.endswith((".pyc", ".tmp")):
+                continue
             yeni = open(src, encoding="utf-8").read()
             if os.path.exists(dst):
                 try:
@@ -235,6 +237,25 @@ def ilk_kurulum():
     for x in dizin():
         if x.get("durum") == "yayinda" and not os.path.exists(mu(x["yol"])):
             stub_yaz(x["yol"])
+    # Acil durum rehberi: bir kez CMS sayfası olarak eklenir (panelden düzenlenir)
+    if not a.get("acil_rehber_eklendi"):
+        try:
+            d = dizin()
+            if not any(x["yol"] == "acil-rehber" for x in d) and stub_mu("acil-rehber") is None:
+                govde = open(os.path.join(BURADA, "tohum", "acil-rehber.mu"), encoding="utf-8").read()
+                id_ = secrets.token_hex(5)
+                yaz(os.path.join(ICERIK, id_ + ".json"), {"govde": govde})
+                d.append({"id": id_, "tur": "sayfa", "baslik": "Acil durum rehberi", "yol": "acil-rehber",
+                          "tarih": time.strftime("%Y-%m-%dT%H:%M"), "durum": "yayinda", "onbellek": None,
+                          "eski_yollar": [], "z": int(time.time()), "boyut": len(govde.encode())})
+                yaz(os.path.join(CMS, "dizin.json"), d)
+                stub_yaz("acil-rehber")
+                if not any(m.get("hedef") == ":/page/acil-rehber.mu" for m in a.get("menu", [])):
+                    a.setdefault("menu", []).insert(1, {"etiket": "Acil durum rehberi", "hedef": ":/page/acil-rehber.mu"})
+            a["acil_rehber_eklendi"] = True
+            yaz(os.path.join(CMS, "site.json"), a)
+        except Exception as e:
+            print("acil rehber:", e, flush=True)
     # Paketler sayfası bir kez menüye eklenir (sonra çıkarılırsa geri gelmez)
     if not a.get("paket_menude_eklendi"):
         if not any(m.get("hedef") == ":/page/paket.mu" for m in a.get("menu", [])):
@@ -773,6 +794,7 @@ def indir_sayfa():
     """Herkese açık indirme sayfası (yerel ağ / misafir Wi-Fi) + Linux kurulum rehberi."""
     from html import escape as e
     sys.path.insert(0, os.path.join(BURADA, "moduller", "lib"))
+    sys.dont_write_bytecode = True
     from kurulum_rehber import REHBER
     st = paket.durum().get("k", {})
 
@@ -812,7 +834,7 @@ def indir_sayfa():
 h1{{color:#3f3;font-size:20px;margin-top:28px}}h2{{font-size:16px;margin:22px 0 6px}}small{{color:#888;font-weight:400}}a{{color:#6cf;word-break:break-all}}li{{margin:6px 0}}
 pre.k{{position:relative;background:#111a11;border:1px solid #243;border-radius:8px;padding:10px 70px 10px 10px;overflow-x:auto;margin:8px 0}}
 pre.k code{{font:13px ui-monospace,monospace;color:#7f7}}pre.k button{{position:absolute;top:6px;right:6px;background:#1d3;color:#000;border:0;border-radius:6px;padding:4px 8px;font-size:12px}}</style>
-<h1>📦 Afo Node · Paketler</h1><p><small>İnternet olmasa da buradan indirilebilir. <a href="#linux">Linux kurulum rehberi ↓</a></small></p>{govde}{rehber}
+<h1>📦 Afo Node · Paketler</h1><p><small>İnternet olmasa da buradan indirilebilir. <a href="#linux">Linux kurulum rehberi ↓</a> · 📚 Çevrimdışı Vikipedi ve sağlık rehberleri: <a href="https://wiki.afo">wiki.afo</a></small></p>{govde}{rehber}
 <script>document.querySelectorAll("pre.k button").forEach(b=>b.onclick=()=>{{const t=b.previousElementSibling.textContent;
 (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>b.textContent="✓",()=>{{const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();document.execCommand("copy");a.remove();b.textContent="✓"}})}})</script>""",
                     mimetype="text/html")

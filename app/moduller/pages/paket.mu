@@ -118,7 +118,7 @@ def dosya_yaz(id_, x, surum):
         P(f"`F{afo.YESIL}`[⬇ {et}`{yol}]`f")
         P(f"`F{afo.SOLUK}   {boyut(x['boyut'])}{ek}`f")
     else:
-        P(f"`F{afo.SOLUK}🔒 {et}`f")
+        P(f"`F{afo.SOLUK}🔒 {et.replace('.', chr(0x2024))}`f")  # nokta yerine ․ : Columba adres sanıp link yapmasın
         P(f"`F{afo.SOLUK}   {boyut(x['boyut'])} · LoRa'da {sure(x['boyut'], bps)}`f")
     P("")
 

@@ -1,0 +1,8 @@
+# Kiwix içerikleri: <klasör> <dosya öneki>   (download.kiwix.org/zim/<klasör>/)
+# Her hafta en yeni sürüm aranır; yenisi inince eskisi silinir. Satırı silmek/# ile kapatmak yeter.
+wikipedia wikipedia_tr_all_nopic
+other mdwiki_en_all_nopic
+other zimgit-post-disaster_en
+other zimgit-medicine_en
+other zimgit-water_en
+other zimgit-food-preparation_en
