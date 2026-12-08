@@ -11,6 +11,11 @@ DEFTER = os.path.join(STORAGE, "defter.json")
 SAGLIK = os.path.join(STORAGE, "cache", "saglik.json")
 ONB = os.path.join(CMS, "onbellek")
 ONIZLE = bool(os.environ.get("AFOCMS_ONIZLE"))
+NB = "\u00a0"
+
+
+def buyuk(s):
+    return str(s).replace("i", "İ").replace("ı", "I").upper()
 
 AYLAR = ["", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz",
          "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
@@ -113,12 +118,14 @@ class Sayfa:
         print("\n".join(self.satirlar))
 
     def kutu(self, sol, sag=""):
+        # Columba art arda boşlukları tek boşluğa indiriyor; dolgu için
+        # bölünmez boşluk (U+00A0) kullanılıyor.
         v = self.t["v"]
         ic = self.W - 2
         bosluk = max(1, ic - 2 - len(sol) - len(sag))
         cizgi = "+" + "-" * ic + "+"
         self.p(f"`F{v}{cizgi}")
-        self.p(f"| `!{sol}`!{' ' * bosluk}{sag} |")
+        self.p(f"| `!{sol}`!{NB * bosluk}{sag} |")
         self.p(f"{cizgi}`f")
 
     def acil(self, ana=False):
@@ -149,18 +156,21 @@ class Sayfa:
                 self.p(f"`c`F{self.t['s']}{a['alt_baslik']}`f")
                 self.p("`a")
         else:
-            self.p(f"`F{self.t['s']}`[⌂ {etiket(a['baslik'])}`:/page/index.mu]`f `F{self.t['z']}› {kucuk}`f")
-            self.p(f"`F{self.t['s']}" + "-" * self.W + "`f")
+            self.kutu(buyuk(kucuk), time.strftime("%H:%M"))
 
     def alt(self, geri=True):
         self.p("")
         self.p(f"`F{self.t['s']}" + "-" * self.W + "`f")
         if geri:
-            self.p(f"`c`F{self.t['v']}`[« Ana sayfa`:/page/index.mu]`f")
-            self.p("`a")
+            self.p("")
+            self.p("`[(0) Ana menü`:/page/index.mu]")
         if self.a.get("alt_metin"):
+            self.p("")
             self.p(self.a["alt_metin"])
             self.p("``")
+        elif self.a.get("alt_baslik"):
+            self.p("")
+            self.p(f"`F{self.t['s']}{self.a['baslik']} · {self.a['alt_baslik']}`f")
 
 
 # ---------------- durum ----------------
@@ -243,7 +253,7 @@ def ana_sayfa(a, d):
         for ad, deg in (("LoRa", lora_durum()), ("İnternet", internet_durum()),
                         ("Frekans", a.get("frekans", "")), ("Ziyaret", f"#{sayac_artir()}")):
             renk = v if deg not in ("OFFLINE", "?") else "f80"
-            s.p(f"`F{sk}SYS>`f `F{v}{ad:<9}:`f `F{renk}{deg}`f")
+            s.p(f"`F{sk}SYS>`f `F{v}{ad}{NB * (9 - len(ad))}:`f `F{renk}{deg}`f")
     if a.get("ust_metin"):
         s.p("")
         s.p(a["ust_metin"])
@@ -275,7 +285,7 @@ def icerik_sayfasi(a, d, x):
     s = Sayfa(a)
     c = x.get("onbellek")
     s.p(f"#!c={int(c) if c not in (None, '') else 3600}")
-    kat = "Günlük" if x.get("tur") == "yazi" else (x.get("yol", "").split("/")[0] if "/" in x.get("yol", "") else "Sayfa")
+    kat = "Günlük" if x.get("tur") == "yazi" else (x.get("yol", "").split("/")[0] if "/" in x.get("yol", "") else x["baslik"][:20])
     s.ust(kucuk=kat)
     s.acil()
     govde = icerik(x["id"]).get("govde", "")

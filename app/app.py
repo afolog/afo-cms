@@ -1,4 +1,4 @@
-import os, re, json, time, shutil, secrets, subprocess, hmac, io
+import os, re, json, time, shutil, secrets, subprocess, hmac, io, hashlib
 from functools import wraps
 from flask import Flask, request, jsonify, session, send_from_directory, abort, Response
 
@@ -187,6 +187,39 @@ def giris_gerekli(f):
 
 
 _deneme = {}
+SIFRE_DOSYA = os.path.join(CMS, "panel-sifre.json")
+
+
+def sifre_ozet(s, tuz):
+    return hashlib.pbkdf2_hmac("sha256", s.encode(), bytes.fromhex(tuz), 200_000).hex()
+
+
+def sifre_dogru(s):
+    d = oku(SIFRE_DOSYA)
+    if d and d.get("ozet") and d.get("tuz"):
+        return hmac.compare_digest(sifre_ozet(s, d["tuz"]), d["ozet"])
+    return bool(SIFRE) and hmac.compare_digest(s, SIFRE)
+
+
+@app.post("/api/sifre")
+def sifre_degistir():
+    if not session.get("ok"):
+        return jsonify(hata="Giriş gerekli"), 401
+    j = request.json or {}
+    if not sifre_dogru(str(j.get("eski", ""))):
+        return jsonify(hata="Mevcut şifre yanlış"), 403
+    yeni = str(j.get("yeni", ""))
+    if len(yeni) < 8:
+        return jsonify(hata="Yeni şifre en az 8 karakter olmalı"), 400
+    if yeni != str(j.get("yeni2", "")):
+        return jsonify(hata="Yeni şifreler aynı değil"), 400
+    tuz = secrets.token_hex(16)
+    yaz(SIFRE_DOSYA, {"tuz": tuz, "ozet": sifre_ozet(yeni, tuz), "z": int(time.time())})
+    try:
+        os.chmod(SIFRE_DOSYA, 0o600)
+    except Exception:
+        pass
+    return jsonify(ok=True)
 
 
 @app.post("/api/giris")
@@ -196,7 +229,7 @@ def giris():
     if n >= 5 and time.time() - z < 300:
         return jsonify(hata="Çok fazla deneme, 5 dk bekle"), 429
     s = (request.json or {}).get("sifre", "")
-    if SIFRE and hmac.compare_digest(s, SIFRE):
+    if sifre_dogru(str(s)):
         session.permanent = True
         session["ok"] = True
         _deneme.pop(ip, None)

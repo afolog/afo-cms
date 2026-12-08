@@ -349,8 +349,9 @@ async function editor(x) {
       zam = setTimeout(() => {
         const g = $("#govde").value, b = $("#fB").value;
         if (!dosyaElle) $("#fD").value = slug(b.replace(/\//g, "-"));
-        const yol = [slug($("#fK").value), slug($("#fD").value.replace(/\.mu$/, "").replace(/\//g, "-"))].filter(Boolean).join("/");
-        $("#yolG").innerHTML = yol ? `Link: <b>:/page/${esc(yol)}.mu</b>` : "";
+        const dAd = slug($("#fD").value.replace(/\.mu$/, "").replace(/\//g, "-"));
+        const yol = dAd ? [slug($("#fK").value), dAd].filter(Boolean).join("/") : "";
+        $("#yolG").innerHTML = yol ? `Link: <b>:/page/${esc(yol)}.mu</b>` : "Link: başlık ya da dosya adı yazınca oluşur";
         const ust = BT + "F" + T.b + BT + "!" + b.replace(/`/g, "'") + BT + "!" + BT + "f\n" + ($("#fTur").value === "yazi" ? BT + "F" + T.z + tarihUzun($("#fT").value) + BT + "f\n" : "") + "\n";
         $("#onz").innerHTML = micron(ust + g);
         const n = bayt(g) + 700;
@@ -502,14 +503,16 @@ async function defterSekme() {
 /* ---------------- dosyalar ---------------- */
 function dosyaSekme() {
   const menuH = (D.ayarlar.menu || []).map(m => m.hedef);
+  const cop = /\.(yedek|logolu|bak|eski|orig)$|~$/;
   $("#icerik").innerHTML = `<div class="ust"><h2>Sunucudaki sayfalar</h2></div>
-  <div class="kart"><div class="ipucu" style="margin:0 0 8px">CMS dışı sayfalar (hava, piyasa…) burada. Kaldırılan dosya silinmez, <code>cms/yedek</code>'e taşınır.</div>
-  <table><tr><th>Dosya</th><th>Boyut</th><th></th></tr>${D.dosyalar.map(f => {
+  <div class="kart"><div class="ipucu" style="margin:0 0 8px">CMS dışı sayfalar (hava, piyasa…) burada. Kaldırılan dosya silinmez, <code>cms/yedek</code>'e taşınır. <b>Not:</b> pages klasöründeki her dosya (yedekler dahil) node'da açılabilir; <span class="rozet taslak">yedek</span> işaretlileri kaldırman iyi olur.</div>
+  <div class="dosyalar">${D.dosyalar.map(f => {
     const h = ":/page/" + f.yol; const mu = f.yol.endsWith(".mu");
-    return `<tr data-y="${esc(f.yol)}"><td class="m">${esc(f.yol)} <span class="rozet ${f.cms ? "yayin" : "harici"}">${f.cms ? "CMS" : (f.calisir ? "betik" : "dosya")}</span>${menuH.includes(h) ? ' <span class="rozet">menüde</span>' : ""}</td>
-      <td class="m">${kb(f.boyut)}</td><td class="sag" style="white-space:nowrap">${mu ? '<button class="ince bak">Bak</button> ' : ""}${mu && f.yol !== "index.mu" && !menuH.includes(h) ? '<button class="ince ekle">Menüye</button> ' : ""}${f.cms ? "" : '<button class="ince tehlike kaldir">Kaldır</button>'}</td></tr>`;
-  }).join("")}</table></div>`;
-  $$("tr[data-y]").forEach(r => {
+    return `<div class="dsat" data-y="${esc(f.yol)}"><div class="dad"><span class="m">${esc(f.yol)}</span>
+        <div class="rozetler"><span class="rozet ${f.cms ? "yayin" : "harici"}">${f.cms ? "CMS" : (f.calisir ? "betik" : "dosya")}</span>${menuH.includes(h) ? ' <span class="rozet">menüde</span>' : ""}${cop.test(f.yol) ? ' <span class="rozet taslak">yedek</span>' : ""} <small>${kb(f.boyut)}</small></div></div>
+      <div class="dbtn">${mu ? '<button class="ince bak">Bak</button>' : ""}${mu && f.yol !== "index.mu" && !menuH.includes(h) ? '<button class="ince ekle">Menüye</button>' : ""}${f.cms ? "" : '<button class="ince tehlike kaldir">Kaldır</button>'}</div></div>`;
+  }).join("")}</div></div>`;
+  $$(".dsat[data-y]").forEach(r => {
     const y = r.dataset.y, f = D.dosyalar.find(d => d.yol === y);
     const bak = $(".bak", r), ek = $(".ekle", r), kal = $(".kaldir", r);
     if (bak) bak.onclick = async () => {
@@ -546,7 +549,22 @@ function ayarSekme() {
       <div><label>Defterde tutulacak not</label><input type="number" id="sL" value="${a.defter_limit}"></div>
       <div><label>Aynı kişi için bekleme (sn)</label><input type="number" id="sR" value="${a.defter_aralik}"></div>
     </div>
+  </div>
+  <div class="kart"><h2 style="font-size:15px">Panel şifresi</h2>
+    <label>Mevcut şifre</label><input type="password" id="pE" autocomplete="current-password">
+    <div class="satir">
+      <div><label>Yeni şifre (en az 8)</label><input type="password" id="pY" autocomplete="new-password"></div>
+      <div><label>Yeni şifre tekrar</label><input type="password" id="pY2" autocomplete="new-password"></div>
+    </div>
+    <div class="satir" style="margin-top:12px"><button id="pK">Şifreyi değiştir</button></div>
+    <div class="ipucu">Unutursan sunucuda <code>rm ~/.nomadnetwork/storage/cms/panel-sifre.json</code> → ilk şifre (<code>.env</code>) geri gelir.</div>
   </div>`;
+  $("#pK").onclick = async () => {
+    try {
+      await api("/api/sifre", { eski: $("#pE").value, yeni: $("#pY").value, yeni2: $("#pY2").value });
+      ["#pE", "#pY", "#pY2"].forEach(x => $(x).value = ""); bildir("Şifre değişti");
+    } catch (e) { hataYakala(e); }
+  };
   $("#sT").value = a.tema;
   $("#kay").onclick = async () => {
     try {
