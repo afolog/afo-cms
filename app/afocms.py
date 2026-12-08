@@ -46,6 +46,7 @@ TEMALAR = {
     "beyaz":    {"v": "fff", "s": "999", "b": "fb0", "y": "eee", "z": "777"},
 }
 SEVIYE = {"bilgi": ("06a", "fff"), "uyari": ("f80", "000"), "acil": ("d00", "fff")}
+YAZI = {"bilgi": "6bf", "uyari": "fb4", "acil": "f66"}
 
 VARSAYILAN = {
     "baslik": "AFO NODE BBS",
@@ -160,11 +161,12 @@ class Sayfa:
             zt = time.localtime(ac["zaman"])
             zaman = f" {zt.tm_mday:02d}.{zt.tm_mon:02d} {zt.tm_hour:02d}:{zt.tm_min:02d}"
         self.p("")
-        self.p(f"`B{bg}`F{fg}`!" + doldur(f" ⚠ {ad}{zaman}", self.W) + "`!")
+        yc = YAZI.get(ac.get("seviye"), YAZI["acil"])
+        self.p(f"`B{bg}`F{fg}`!" + doldur(f" ⚠ {ad}{zaman}", self.W) + "`!`b`f")
         for par in str(ac["metin"]).replace("`", "'").splitlines():
-            for s in (textwrap.wrap(par, self.W - 3) or [""]):
-                self.p(doldur(" " + s, self.W))
-        self.p("`b`f")
+            for s in (textwrap.wrap(par, self.W - 1) or [""]):
+                self.p(f"`F{yc} {s}`f")
+        self.p(f"`F{bg}" + "-" * self.W + "`f")
 
     def ust(self, kucuk=None):
         a = self.a

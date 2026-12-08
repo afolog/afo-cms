@@ -487,9 +487,10 @@ function acilSekme() {
   const renk = { bilgi: ["06a", "fff", "DUYURU"], uyari: ["f80", "000", "UYARI"], acil: ["d00", "fff", "ACİL DUYURU"] };
   const onz = () => {
     const [bg, fg, ad] = renk[$("#cS").value]; const W = D.ayarlar.genislik || 38;
-    const sat = [BT + "B" + bg + BT + "F" + fg + BT + "!" + (" ⚠ " + ad).padEnd(W) + BT + "!"];
-    $("#cM").value.replace(/`/g, "'").split("\n").forEach(p => { (p.match(new RegExp(".{1," + (W - 2) + "}(\\s|$)", "g")) || [""]).forEach(s => sat.push((" " + s.trim()).padEnd(W))); });
-    sat.push(BT + "b" + BT + "f");
+    const yc = { bilgi: "6bf", uyari: "fb4", acil: "f66" }[$("#cS").value];
+    const sat = [BT + "B" + bg + BT + "F" + fg + BT + "!" + (" ⚠ " + ad).padEnd(W, "\u00a0") + BT + "!" + BT + "b" + BT + "f"];
+    $("#cM").value.replace(/`/g, "'").split("\n").forEach(p => sat.push(BT + "F" + yc + " " + p + BT + "f"));
+    sat.push(BT + "F" + bg + "-".repeat(W) + BT + "f");
     $("#cO").innerHTML = micron(sat.join("\n"));
   };
   ["#cS", "#cM"].forEach(s => $(s).addEventListener("input", onz)); onz();
