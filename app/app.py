@@ -116,7 +116,7 @@ def stub_sil(yol):
 
 def ozel_yollar(a=None):
     a = a or ayarlar()
-    return {"index", a.get("arsiv_yol", "gunluk"), a.get("defter_yol", "defter"), a.get("yonetim_yol", "yonetim")}
+    return {"index", a.get("arsiv_yol", "yazilar"), a.get("defter_yol", "defter"), a.get("yonetim_yol", "yonetim")}
 
 
 # ---------------- ilk kurulum ----------------
@@ -155,16 +155,29 @@ def ilk_kurulum():
     if not os.path.exists(site):
         a = json.loads(json.dumps(afocms.VARSAYILAN))
         menu = eski_menu()
-        # Günlük ve defter menüde olsun
+        # Yazılar ve defter menüde olsun
         hedefler = [m["hedef"] for m in menu]
         if ":/page/defter.mu" not in hedefler:
             menu.append({"etiket": "Ziyaretçi defteri", "hedef": ":/page/defter.mu"})
-        menu.insert(0, {"etiket": "Günlük", "hedef": ":/page/gunluk.mu"})
+        menu.insert(0, {"etiket": "Yazılar", "hedef": ":/page/yazilar.mu"})
         a["menu"] = menu
         yaz(site, a)
     if not os.path.exists(os.path.join(CMS, "dizin.json")):
         yaz(os.path.join(CMS, "dizin.json"), [])
     a = ayarlar()
+    # geçiş: eski arşiv adları (gunluk/gundem) -> yazilar
+    if a.get("arsiv_yol") in ("gunluk", "gundem") and stub_mu("yazilar") is not False:
+        eskiy = a["arsiv_yol"]
+        stub_sil(eskiy)
+        a["arsiv_yol"] = "yazilar"
+        a["menu"] = [{"etiket": "Yazılar", "hedef": ":/page/yazilar.mu"} if m.get("hedef") == f":/page/{eskiy}.mu" else m
+                     for m in a.get("menu", [])]
+        for k in ("arsiv_ad", "yonlendir"):
+            a.pop(k, None)
+        yaz(os.path.join(CMS, "site.json"), a)
+    for e in ("gunluk", "gundem"):
+        if e != a.get("arsiv_yol") and stub_mu(e):
+            stub_sil(e)
     for y in ozel_yollar(a):
         if stub_mu(y) is False:      # var ama CMS dosyası değil -> yedekle
             yedekle(mu(y))
@@ -173,9 +186,6 @@ def ilk_kurulum():
     for x in dizin():
         if x.get("durum") == "yayinda" and not os.path.exists(mu(x["yol"])):
             stub_yaz(x["yol"])
-    for e in (a.get("yonlendir") or {}):
-        if stub_mu(e) is None:
-            stub_yaz(e)
 
 
 # ---------------- yetki ----------------
@@ -433,7 +443,7 @@ def ayar_kaydet():
     j = request.json or {}
     eski = ayarlar()
     a = dict(eski)
-    for k in ("baslik", "alt_baslik", "frekans", "ust_metin", "alt_metin", "arsiv_ad"):
+    for k in ("baslik", "alt_baslik", "frekans", "ust_metin", "alt_metin"):
         if k in j:
             a[k] = str(j[k])[:4000]
     if j.get("tema") in afocms.TEMALAR:
@@ -472,15 +482,9 @@ def ayar_kaydet():
     if a.get("arsiv_yol") == a.get("defter_yol") and not yeniler:
         pass
     for k, y in yeniler.items():
-        # eski adreste "taşındı" sayfası kalsın
-        yon = dict(a.get("yonlendir") or {})
-        yon = {e: (y if h == eski[k] else h) for e, h in yon.items() if e != y}
-        yon[eski[k]] = y
-        a["yonlendir"] = yon
+        stub_sil(eski[k])
         a[k] = y
         stub_yaz(y)
-        if stub_mu(eski[k]) is None:
-            stub_yaz(eski[k])
         a["menu"] = [dict(m, hedef=f":/page/{y}.mu") if m["hedef"] == f":/page/{eski[k]}.mu" else m for m in a["menu"]]
     yaz(os.path.join(CMS, "site.json"), a)
     return jsonify(ok=True, ayarlar=a)

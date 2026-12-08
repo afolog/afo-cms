@@ -20,7 +20,7 @@ const TEMA = {
 function temaOrnek(t) {
   const T = TEMA[t], r = (c, x, b) => `<span style="color:#${c}${b ? ";font-weight:700" : ""}">${x}</span>`;
   return [r(T.v, "+----------------+"), r(T.v, "| ") + r(T.v, "AFO", 1) + r(T.v, "      21:15 |"), r(T.v, "+----------------+"),
-    r(T.s, "SYS> ") + r(T.v, "LoRa: ONLINE"), "", r(T.b, ":: ANA MENÜ ::", 1), r(T.y, "» Günlük"), r(T.y, "» Hava durumu")].join("\n");
+    r(T.s, "SYS> ") + r(T.v, "LoRa: ONLINE"), "", r(T.b, ":: ANA MENÜ ::", 1), r(T.y, "» Yazılar"), r(T.y, "» Hava durumu")].join("\n");
 }
 const AYLAR = ["", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const GUNLER = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
@@ -330,7 +330,7 @@ async function editor(x) {
     </div>
     <div class="yollink" id="yolG"></div>
     <div class="satir">
-      <div><label>Tür</label><select id="fTur"><option value="yazi">Günlük yazısı (arşivde listelenir)</option><option value="sayfa">Sabit sayfa</option></select></div>
+      <div><label>Tür</label><select id="fTur"><option value="yazi">Yazı (Yazılar listesinde görünür)</option><option value="sayfa">Sabit sayfa</option></select></div>
       <div><label>Durum</label><select id="fS"><option value="taslak">Taslak (yayında değil)</option><option value="yayinda">Yayında</option></select></div>
       <div><label>Önbellek (telefonda)</label><select id="fO"><option value="">Otomatik (1 saat)</option><option value="0">Her açılışta yenile</option><option value="600">10 dakika</option><option value="86400">1 gün</option><option value="604800">1 hafta</option></select></div>
     </div>
@@ -559,11 +559,10 @@ function ayarSekme() {
     </div>
     <label>Renk teması</label>
     <div class="temalar">${Object.keys(TEMA).map(k => `<button type="button" class="tema ${a.tema === k ? "secili" : ""}" data-t="${k}"><div class="telefon"><div class="ekran">${temaOrnek(k)}</div></div><span>${TEMA[k].ad}</span></button>`).join("")}</div>
-    <div class="ipucu">Tema CMS sayfalarına (ana sayfa, günlük, defter, yazılar) uygulanır. Hava, piyasa gibi eski betik sayfalar kendi renklerini kullanır.</div>
+    <div class="ipucu">Tema CMS sayfalarına (ana sayfa, yazılar, defter) uygulanır. Hava, piyasa gibi eski betik sayfalar kendi renklerini kullanır.</div>
     <div class="ipucu">Telefonda Columba yaklaşık 38–40 karakter gösteriyor.</div>
     <div class="satir">
-      <div><label>Arşiv adı (sayfada görünen)</label><input id="sAd" value="${esc(a.arsiv_ad || "Günlük")}"></div>
-      <div><label>Arşiv dosyası</label><input id="sA" value="${esc(a.arsiv_yol)}"></div>
+      <div><label>Yazılar listesi dosyası</label><input id="sA" value="${esc(a.arsiv_yol)}"></div>
       <div><label>Ziyaretçi defteri dosyası</label><input id="sD" value="${esc(a.defter_yol)}"></div>
     </div>
     <div class="satir">
@@ -610,7 +609,7 @@ function ayarSekme() {
   $$(".tema").forEach(b => b.onclick = () => { tema = b.dataset.t; $$(".tema").forEach(x => x.classList.toggle("secili", x === b)); });
   $("#kay").onclick = async () => {
     try {
-      await api("/api/ayarlar", { tema, genislik: $("#sW").value, arsiv_ad: $("#sAd").value, arsiv_yol: $("#sA").value, defter_yol: $("#sD").value, defter_limit: $("#sL").value, defter_aralik: $("#sR").value });
+      await api("/api/ayarlar", { tema, genislik: $("#sW").value, arsiv_yol: $("#sA").value, defter_yol: $("#sD").value, defter_limit: $("#sL").value, defter_aralik: $("#sR").value });
       await yenile(); bildir("Ayarlar kaydedildi"); ayarSekme();
     } catch (e) { hataYakala(e); }
   };

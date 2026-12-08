@@ -59,8 +59,7 @@ VARSAYILAN = {
     "durum_goster": True,
     "ust_metin": "",
     "alt_metin": "",
-    "arsiv_yol": "gunluk",
-    "arsiv_ad": "Günlük",
+    "arsiv_yol": "yazilar",
     "defter_yol": "defter",
     "defter_limit": 100,
     "defter_aralik": 30,
@@ -303,7 +302,7 @@ def ana_sayfa(a, d):
             s.p(f"`F{sk}{tarih_kisa(x['tarih'])}`f `F{v}`_`[{etiket(x['baslik'])}`{link(x['yol'])}]`_`f")
             if a.get("menu_aralik"):
                 s.p("")
-        s.p(f"`F{sk}»`f `F{v}`[Tüm yazılar`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
+        s.p(f"`F{sk}»`f `F{v}`[Tüm yazılar`{link(a.get('arsiv_yol', 'yazilar'))}]`f")
     menu = a.get("menu") or []
     if menu:
         s.p("")
@@ -321,7 +320,7 @@ def icerik_sayfasi(a, d, x):
     s = Sayfa(a)
     c = x.get("onbellek")
     s.p(f"#!c={int(c) if c not in (None, '') else 3600}")
-    kat = (a.get("arsiv_ad") or "Günlük") if x.get("tur") == "yazi" else (x.get("yol", "").split("/")[0] if "/" in x.get("yol", "") else x["baslik"][:20])
+    kat = "Yazılar" if x.get("tur") == "yazi" else (x.get("yol", "").split("/")[0] if "/" in x.get("yol", "") else x["baslik"][:20])
     s.ust(kucuk=kat)
     s.acil()
     govde = icerik(x["id"]).get("govde", "")
@@ -345,7 +344,7 @@ def icerik_sayfasi(a, d, x):
             if i > 0:
                 s.p(f"`r`F{s.t['v']}`[{etiket(y[i-1]['baslik'])} »`{link(y[i-1]['yol'])}]`f")
                 s.p("`a")
-            s.p(f"`c`F{s.t['v']}`[≡ {etiket(a.get('arsiv_ad') or 'Arşiv')}`{link(a.get('arsiv_yol', 'gunluk'))}]`f")
+            s.p(f"`c`F{s.t['v']}`[≡ Tüm yazılar`{link(a.get('arsiv_yol', 'yazilar'))}]`f")
             s.p("`a")
     s.alt()
     s.bas()
@@ -366,7 +365,7 @@ def tasindi(a, x):
 def arsiv(a, d):
     s = Sayfa(a)
     s.p("#!c=300")
-    s.ust(kucuk=a.get("arsiv_ad") or "Günlük")
+    s.ust(kucuk="Yazılar")
     s.acil()
     y = yazilar(d)
     try:
@@ -376,7 +375,7 @@ def arsiv(a, d):
     N = 25
     parca = y[(sf - 1) * N: sf * N]
     s.p("")
-    s.p(f"`F{s.t['b']}`!{a.get('arsiv_ad') or 'Günlük'}`!`f `F{s.t['z']}({len(y)} yazı)`f")
+    s.p(f"`F{s.t['b']}`!Yazılar`!`f `F{s.t['z']}({len(y)} yazı)`f")
     if not y:
         s.p("")
         s.p("Henüz yazı yok.")
@@ -391,7 +390,7 @@ def arsiv(a, d):
         s.p(f" `F{s.t['z']}{t.tm_mday:02d}`f `F{s.t['v']}`[{etiket(x['baslik'])}`{link(x['yol'])}]`f")
         if a.get("menu_aralik"):
             s.p("")
-    yol = link(a.get("arsiv_yol", "gunluk"))
+    yol = link(a.get("arsiv_yol", "yazilar"))
     if sf > 1 or len(y) > sf * N:
         s.p("")
         if sf > 1:
@@ -691,7 +690,7 @@ def calistir(dosya):
     try:
         if yol == "index":
             return ana_sayfa(a, d)
-        if yol == a.get("arsiv_yol", "gunluk"):
+        if yol == a.get("arsiv_yol", "yazilar"):
             return arsiv(a, d)
         if yol == a.get("defter_yol", "defter"):
             return defter(a)
@@ -703,10 +702,6 @@ def calistir(dosya):
         for x in d:
             if yol in (x.get("eski_yollar") or []) and x.get("durum") == "yayinda":
                 return tasindi(a, x)
-        hedef = (a.get("yonlendir") or {}).get(yol)
-        if hedef:
-            ad = a.get("arsiv_ad") if hedef == a.get("arsiv_yol") else ("Ziyaretçi defteri" if hedef == a.get("defter_yol") else hedef)
-            return tasindi(a, {"baslik": ad or hedef, "yol": hedef})
         s = Sayfa(a)
         s.p("#!c=0")
         s.ust(kucuk="Bulunamadı")
