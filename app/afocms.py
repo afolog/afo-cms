@@ -140,6 +140,26 @@ def link(yol):
     return f":/page/{yol}.mu"
 
 
+CIZGI = 28  # Columba micron ayraç çizgisini (-) çizmiyor; ortalı sabit çizgi
+
+
+def cizgi_satiri(t):
+    return f"`c`F{t['s']}" + "─" * CIZGI + "`f"
+
+
+def baslik_satirlari(t, sol, sag="", alt=""):
+    """Eski betik sayfalar (lib/afo.py) da bunu kullanır."""
+    out = [cizgi_satiri(t), f"`c`F{t['v']}`!{sol}`!`f" + (f" `F{t['s']}{sag}`f" if sag else "")]
+    if alt:
+        out.append(f"`c`F{t['s']}{alt}`f")
+    out += [cizgi_satiri(t), "`a"]
+    return out
+
+
+def tema():
+    return TEMALAR.get(ayarlar().get("tema"), TEMALAR["yesil"])
+
+
 class Sayfa:
     def __init__(self, a):
         self.a = a
@@ -155,14 +175,8 @@ class Sayfa:
         print("\n".join(self.satirlar))
 
     def kutu(self, sol, sag="", alt=""):
-        # Ekran genişliğine uyan başlık: micron ayraç çizgisi + ortalı başlık
-        v, sk = self.t["v"], self.t["s"]
-        self.p("-")
-        self.p(f"`c`F{v}`!{sol}`!`f" + (f" `F{sk}{sag}`f" if sag else ""))
-        if alt:
-            self.p(f"`F{sk}{alt}`f")
-        self.p("`a")
-        self.p("-")
+        for x in baslik_satirlari(self.t, sol, sag, alt):
+            self.p(x)
 
     def acil(self, ana=False):
         ac = self.a.get("acil") or {}
@@ -193,9 +207,9 @@ class Sayfa:
 
     def alt(self, geri=True):
         self.p("")
-        self.p("-")
+        self.p(cizgi_satiri(self.t))
         if geri:
-            self.p(f"`F{self.t['s']}«`f `F{self.t['v']}`[Ana menü`:/page/index.mu]`f")
+            self.p(f"`a`F{self.t['s']}«`f `F{self.t['v']}`[Ana menü`:/page/index.mu]`f")
         if self.a.get("alt_metin"):
             self.p("")
             self.p(sar_govde(self.a["alt_metin"], self.W))
@@ -335,7 +349,8 @@ def icerik_sayfasi(a, d, x):
         if x["id"] in ids:
             i = ids.index(x["id"])
             s.p("")
-            s.p("-")
+            s.p(cizgi_satiri(s.t))
+            s.p("`a")
             if i + 1 < len(y):
                 s.p(f"`F{s.t['v']}`[« {etiket(y[i+1]['baslik'])}`{link(y[i+1]['yol'])}]`f")
             if i > 0:
