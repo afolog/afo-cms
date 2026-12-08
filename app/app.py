@@ -511,7 +511,8 @@ def ayar_kaydet():
             a[k] = str(j[k])[:4000]
     if j.get("tema") in afocms.TEMALAR:
         a["tema"] = j["tema"]
-    for k, lo, hi in (("genislik", 28, 80), ("son_yazi", 0, 20), ("defter_limit", 10, 1000), ("defter_aralik", 0, 3600)):
+    for k, lo, hi in (("genislik", 28, 80), ("son_yazi", 0, 20), ("defter_limit", 10, 1000), ("defter_aralik", 0, 3600),
+                     ("paket_aralik", 1, 720), ("paket_lora_kb", 0, 100000)):
         if k in j:
             try:
                 a[k] = max(lo, min(hi, int(j[k])))
@@ -673,6 +674,115 @@ def medya_goster(rel):
     if not os.path.isfile(p):
         abort(404)
     return send_from_directory(os.path.dirname(p), os.path.basename(p))
+
+
+# ---------------- paketler ----------------
+import paket
+
+
+def _paket_ozet():
+    d = paket.durum()
+    out = []
+    for k in paket.kaynaklar():
+        st = d.get("k", {}).get(k["id"], {})
+        out.append(dict(k, **{x: st.get(x) for x in ("surum", "tarih", "beta", "sayfa", "dosyalar", "hata", "kontrol")}))
+    return out
+
+
+@app.get("/api/paketler")
+@giris_gerekli
+def paket_liste():
+    return jsonify(kaynaklar=_paket_ozet(), son=paket.durum().get("son", 0), calisiyor=paket.calisiyor(),
+                   toplam=paket.toplam())
+
+
+@app.post("/api/paketler/kontrol")
+@giris_gerekli
+def paket_kontrol():
+    import threading
+    if paket.calisiyor()["durum"]:
+        return jsonify(ok=True, zaten=True)
+    threading.Thread(target=paket.kontrol, args=((request.json or {}).get("id"),), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.post("/api/paketler/kaynak")
+@giris_gerekli
+def paket_kaynak():
+    j = request.json or {}
+    l = paket.kaynaklar()
+    tur = j.get("tur") if j.get("tur") in ("github", "pypi") else "github"
+    repo = str(j.get("repo", "")).strip().strip("/")
+    repo = re.sub(r"^https?://(github\.com|pypi\.org/project)/", "", repo).strip("/")
+    if tur == "github" and not re.fullmatch(r"[\w.\-]+/[\w.\-]+", repo):
+        return jsonify(hata="GitHub için kullanıcı/depo yaz (ör. markqvist/Sideband)"), 400
+    if tur == "pypi" and not re.fullmatch(r"[\w.\-]+", repo):
+        return jsonify(hata="PyPI paket adı geçersiz"), 400
+    filtre = str(j.get("filtre", ""))[:300]
+    try:
+        re.compile(filtre)
+    except re.error:
+        return jsonify(hata="Dosya filtresi geçersiz"), 400
+    id_ = slug(j.get("id") or repo.split("/")[-1]).replace("/", "-")[:40] or "paket"
+    var = next((k for k in l if k["id"] == id_), None)
+    if not j.get("id"):
+        i = 2
+        while next((k for k in l if k["id"] == id_), None):
+            id_ = f"{id_[:36]}-{i}"
+            i += 1
+        var = None
+    yeni = {"id": id_, "ad": str(j.get("ad") or repo)[:60], "tur": tur, "repo": repo, "filtre": filtre,
+            "beta": bool(j.get("beta")), "acik": bool(j.get("acik", True))}
+    if var:
+        var.update(yeni)
+    else:
+        l.append(yeni)
+    paket.kaynak_kaydet(l)
+    return jsonify(ok=True, id=id_)
+
+
+@app.delete("/api/paketler/kaynak/<id_>")
+@giris_gerekli
+def paket_kaynak_sil(id_):
+    paket.kaynak_kaydet([k for k in paket.kaynaklar() if k["id"] != id_])
+    shutil.rmtree(os.path.join(paket.KOK, id_), ignore_errors=True)
+    d = paket.durum()
+    d.get("k", {}).pop(id_, None)
+    yaz(paket.DURUM_F, d)
+    return jsonify(ok=True)
+
+
+@app.get("/paket/<id_>/<ad>")
+def paket_indir(id_, ad):
+    """Yerel ağdan indirme (giriş gerekmez)."""
+    klasor = os.path.join(paket.KOK, id_)
+    p = os.path.realpath(os.path.join(klasor, ad))
+    if not p.startswith(os.path.realpath(paket.KOK) + os.sep) or not os.path.isfile(p):
+        abort(404)
+    return send_from_directory(klasor, ad, as_attachment=True)
+
+
+@app.get("/indir")
+def indir_sayfa():
+    """Herkese açık indirme sayfası (yerel ağ / misafir Wi-Fi)."""
+    from html import escape as e
+    satir = []
+    for k in _paket_ozet():
+        if not k.get("acik") or not k.get("dosyalar"):
+            continue
+        satir.append(f"<h2>{e(k['ad'])} <small>{e(k.get('surum') or '')}{' beta' if k.get('beta') else ''} · {e(k.get('tarih') or '')}</small></h2><ul>")
+        for x in k["dosyalar"]:
+            satir.append(f"<li><a href='/paket/{e(k['id'])}/{e(x['ad'])}'>{e(x['ad'])}</a> <small>{x['boyut'] / 1048576:.1f} MB</small></li>")
+        satir.append("</ul>")
+    govde = "".join(satir) or "<p>Henüz paket yok.</p>"
+    return Response(f"""<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Afo Node · Paketler</title><style>body{{font:15px system-ui;background:#0b0f0b;color:#ddd;max-width:720px;margin:auto;padding:16px}}
+h1{{color:#3f3;font-size:20px}}h2{{font-size:16px;margin:22px 0 6px}}small{{color:#888;font-weight:400}}a{{color:#6cf;word-break:break-all}}li{{margin:6px 0}}</style>
+<h1>📦 Afo Node · Paketler</h1><p><small>İnternet olmasa da buradan indirilebilir. APK'yı kurmak için telefonda "bilinmeyen kaynaklar" izni gerekir.</small></p>{govde}""",
+                    mimetype="text/html")
+
+
+paket.arkaplan(lambda: ayarlar().get("paket_aralik", 24))
 
 
 # ---------------- arayüz ----------------

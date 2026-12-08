@@ -560,6 +560,63 @@ async function defterSekme() {
   $("#dO").onclick = () => tamOnizle(D.ayarlar.defter_yol || "defter");
 }
 
+/* ---------------- paketler ---------------- */
+function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+let pTimer;
+async function paketSekme() {
+  clearTimeout(pTimer);
+  const p = await api("/api/paketler").catch(hataYakala); if (!p) return;
+  if (location.hash.slice(1) !== "paketler") return;
+  const a = D.ayarlar, c = p.calisiyor;
+  $("#icerik").innerHTML = `<div class="ust"><h2>Paketler <small class="rozet">${mb(p.toplam)}</small></h2>
+    <div class="pkb"><button class="ince" id="pE">+ Ekle</button><button class="ana" id="pK" ${c.durum ? "disabled" : ""}>${c.durum ? "İndiriliyor…" : "↻ Kontrol et"}</button></div></div>
+  ${c.durum ? `<div class="kart ipucu" style="margin-top:0">⏳ ${esc(c.simdi)}</div>` : ""}
+  <div class="kart"><div class="satir">
+    <div><label>Otomatik kontrol (saatte bir)</label><input type="number" id="pA" min="1" max="720" value="${a.paket_aralik ?? 24}"></div>
+    <div><label>LoRa'da açık dosya sınırı (KB)</label><input type="number" id="pL" min="0" value="${a.paket_lora_kb ?? 200}"></div>
+    <div class="dar"><button class="ince" id="pAK">Kaydet</button></div></div>
+    <div class="ipucu">Son kontrol: ${p.son ? new Date(p.son * 1000).toLocaleString("tr-TR") : "henüz yok"} · Herkese açık indirme sayfası: <a href="/indir" target="_blank">/indir</a> · Node'da: <code>paket.mu</code> (Ana sayfa sekmesinden menüye ekle)</div></div>
+  ${p.kaynaklar.map(k => `<div class="kart pk ${k.acik ? "" : "kapali"}" data-id="${esc(k.id)}">
+    <div class="pkb"><div><b>${esc(k.ad)}</b> <small class="rozet">${k.tur === "github" ? "GitHub" : "PyPI"}</small>
+      ${k.surum ? `<span class="rozet yayin">${esc(k.surum)}${k.beta && !String(k.surum).toLowerCase().includes("beta") ? " beta" : ""}</span>` : ""} <small style="color:var(--soluk)">${esc(k.tarih || "")}</small></div>
+      <div class="sag"><label class="kucuk"><input type="checkbox" class="pAc" ${k.acik ? "checked" : ""}> açık</label><button class="ince pD">Düzenle</button></div></div>
+    ${k.hata ? `<div class="hata">${esc(k.hata)}</div>` : ""}
+    ${(k.dosyalar || []).map(x => `<div class="pdos"><a href="/paket/${encodeURIComponent(k.id)}/${encodeURIComponent(x.ad)}">${esc(x.ad)}</a><small>${mb(x.boyut)}${x.boyut <= (a.paket_lora_kb ?? 200) * 1024 ? " · LoRa ✓" : ""}</small></div>`).join("") || (k.acik ? '<div class="ipucu">Henüz indirilmedi.</div>' : "")}
+  </div>`).join("")}`;
+  $("#pK").onclick = async () => { try { await api("/api/paketler/kontrol", {}); setTimeout(paketSekme, 800); } catch (e) { hataYakala(e); } };
+  $("#pAK").onclick = async () => {
+    try { await api("/api/ayarlar", { paket_aralik: +$("#pA").value, paket_lora_kb: +$("#pL").value }); await yenile(); bildir("Kaydedildi"); paketSekme(); } catch (e) { hataYakala(e); }
+  };
+  $("#pE").onclick = () => paketDuzenle({ tur: "github", acik: true });
+  $$(".pk").forEach(el => {
+    const k = p.kaynaklar.find(x => x.id === el.dataset.id);
+    $(".pD", el).onclick = () => paketDuzenle(k);
+    $(".pAc", el).onchange = async e => { try { await api("/api/paketler/kaynak", { ...k, acik: e.target.checked }); bildir(e.target.checked ? "Açıldı, sonraki kontrolde iner" : "Kapatıldı, dosyaları kontrolde silinir"); paketSekme(); } catch (er) { hataYakala(er); } };
+  });
+  if (c.durum) pTimer = setTimeout(paketSekme, 2500);
+}
+function paketDuzenle(k) {
+  modal(`<h2>${k.id ? "Paketi düzenle" : "Paket ekle"}</h2>
+    <label>Ad</label><input id="mAd" value="${esc(k.ad || "")}" placeholder="ör. Sideband">
+    <div class="satir"><div class="dar"><label>Kaynak</label><select id="mT"><option value="github">GitHub</option><option value="pypi">PyPI</option></select></div>
+    <div><label id="mRL">GitHub deposu</label><input id="mR" value="${esc(k.repo || "")}" placeholder="kullanıcı/depo"></div></div>
+    <label>Hangi dosyalar? <small>(boş = hepsi; ör. <code>arm64.*\\.apk$</code> veya <code>\\.exe$</code>)</small></label><input id="mF" value="${esc(k.filtre || "")}">
+    <label class="kucuk"><input type="checkbox" id="mB" ${k.beta ? "checked" : ""}> Beta sürümleri de al</label>
+    <div class="satir" style="margin-top:12px">${k.id ? '<button class="ince tehlike dar" id="mS">Sil</button>' : ""}<span></span><button class="ince dar" onclick="modalKapat()">Vazgeç</button><button class="ana dar" id="mK">Kaydet</button></div>`, m => {
+    $("#mT", m).value = k.tur || "github";
+    const tt = () => { const g = $("#mT", m).value === "github"; $("#mRL", m).textContent = g ? "GitHub deposu" : "PyPI paket adı"; $("#mR", m).placeholder = g ? "kullanıcı/depo" : "ör. rns"; $("#mB", m).parentElement.style.display = g ? "" : "none"; };
+    $("#mT", m).onchange = tt; tt();
+    $("#mK", m).onclick = async () => {
+      try {
+        await api("/api/paketler/kaynak", { id: k.id, ad: $("#mAd", m).value, tur: $("#mT", m).value, repo: $("#mR", m).value, filtre: $("#mF", m).value, beta: $("#mB", m).checked, acik: k.acik ?? true });
+        modalKapat(); bildir("Kaydedildi · ↻ ile hemen indir"); paketSekme();
+      } catch (e) { hataYakala(e); }
+    };
+    const s = $("#mS", m);
+    if (s) s.onclick = async () => { if (!confirm(k.ad + " ve dosyaları silinsin mi?")) return; try { await api("/api/paketler/kaynak/" + encodeURIComponent(k.id), undefined, "DELETE"); modalKapat(); bildir("Silindi"); paketSekme(); } catch (e) { hataYakala(e); } };
+  });
+}
+
 /* ---------------- dosyalar ---------------- */
 function dosyaSekme() {
   const menuH = (D.ayarlar.menu || []).map(m => m.hedef);
@@ -662,7 +719,7 @@ const SEKME = {
   yazi: id => id ? editor({ id }) : liste("yazi"),
   sayfalar: id => id ? editor({ id }) : liste("sayfa"),
   sayfa: id => id ? editor({ id }) : liste("sayfa"),
-  ana: anaSekme, acil: acilSekme, defter: defterSekme, dosyalar: dosyaSekme, ayarlar: ayarSekme,
+  ana: anaSekme, acil: acilSekme, defter: defterSekme, paketler: paketSekme, dosyalar: dosyaSekme, ayarlar: ayarSekme,
 };
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (!$("#uyg").classList.contains("gizli")) sekme(h || "yazilar"); });
 basla();

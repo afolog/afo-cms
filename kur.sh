@@ -33,14 +33,15 @@ if [ ! -f .env ]; then
   chmod 600 .env; chown "$U":"$(id -gn "$U")" .env
 fi
 
-echo "== NomadNet: yeni sayfaları 1 dk'da tanısın"
-NN=0
-if grep -qE '^\s*page_refresh_interval' "$C"; then
-  grep -qE '^\s*page_refresh_interval\s*=\s*1\s*$' "$C" || { sed -i -E 's/^\s*page_refresh_interval\s*=.*/page_refresh_interval = 1/' "$C"; NN=1; }
-else
-  sed -i '/^\[node\]/a page_refresh_interval = 1' "$C"; NN=1
-fi
-grep -nE 'page_refresh_interval' "$C"
+echo "== NomadNet ayarı"
+# NomadNet: yeni sayfa ve dosyaları (paketler) 1 dk'da tanısın
+U=${SUDO_USER:-afo}; C=$(getent passwd "$U" | cut -d: -f6)/.nomadnetwork/config; NN=${NN:-0}
+for K in page_refresh_interval file_refresh_interval; do
+  if grep -qE "^\s*$K\s*=\s*1\s*$" "$C"; then :
+  elif grep -qE "^\s*$K" "$C"; then sed -i -E "s/^\s*$K\s*=.*/$K = 1/" "$C"; NN=1
+  else sed -i "/^\[node\]/a $K = 1" "$C"; NN=1; fi
+done
+grep -nE "(page|file)_refresh_interval" "$C"
 
 echo "== Caddy"
 CF=/opt/caddy/Caddyfile

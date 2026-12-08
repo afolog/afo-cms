@@ -61,6 +61,8 @@ VARSAYILAN = {
     "alt_metin": "",
     "yazilar_yol": "yazilar",
     "defter_yol": "defter",
+    "paket_aralik": 24,
+    "paket_lora_kb": 200,
     "defter_limit": 100,
     "defter_aralik": 30,
     "yonetim_yol": "yonetim",
