@@ -551,9 +551,9 @@ async function defterSekme() {
 function dosyaSekme() {
   const menuH = (D.ayarlar.menu || []).map(m => m.hedef);
   const cop = /\.(yedek|logolu|bak|eski|orig)$|~$/;
-  $("#icerik").innerHTML = `<div class="ust"><h2>Sunucudaki sayfalar</h2></div>
-  <div class="kart"><div class="ipucu" style="margin:0 0 8px">CMS dışı sayfalar (hava, piyasa…) burada. Kaldırılan dosya silinmez, <code>cms/yedek</code>'e taşınır. <b>Not:</b> pages klasöründeki her dosya (yedekler dahil) node'da açılabilir; <span class="rozet taslak">yedek</span> işaretlileri kaldırman iyi olur.</div>
-  <div class="dosyalar">${D.dosyalar.map(f => {
+  $("#icerik").innerHTML = `<div class="ust"><h2>Eski sayfalar</h2></div>
+  <div class="kart"><div class="ipucu" style="margin:0 0 8px">Panel dışında elle yazılmış sayfalar (hava, piyasa, deprem…). Panel bunları düzenleyemez; menüye ekleyebilir ya da kaldırabilirsin. Kaldırılan dosya silinmez, yedeğe taşınır. <span class="rozet taslak">yedek</span> olanları kaldır.</div>
+  <div class="dosyalar">${D.dosyalar.filter(f => !f.cms && !f.yol.startsWith("medya/")).map(f => {
     const h = ":/page/" + f.yol; const mu = f.yol.endsWith(".mu");
     return `<div class="dsat" data-y="${esc(f.yol)}"><div class="dad"><span class="m">${esc(f.yol)}</span>
         <div class="rozetler"><span class="rozet ${f.cms ? "yayin" : "harici"}">${f.cms ? "CMS" : (f.calisir ? "betik" : "dosya")}</span>${menuH.includes(h) ? ' <span class="rozet">menüde</span>' : ""}${cop.test(f.yol) ? ' <span class="rozet taslak">yedek</span>' : ""} <small>${kb(f.boyut)}</small></div></div>
