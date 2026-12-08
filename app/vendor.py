@@ -8,6 +8,9 @@ PAKETLER = {
 }
 os.makedirs(HEDEF, exist_ok=True)
 for ad, (surum, ic, cikti) in PAKETLER.items():
+    if os.path.exists(os.path.join(HEDEF, cikti)) and os.path.getsize(os.path.join(HEDEF, cikti)) > 1000:
+        print("zaten var:", cikti)
+        continue
     url = f"https://registry.npmjs.org/{ad}/-/{ad}-{surum}.tgz"
     veri = urllib.request.urlopen(url, timeout=60).read()
     with tarfile.open(fileobj=io.BytesIO(veri)) as t:
