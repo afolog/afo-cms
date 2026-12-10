@@ -277,6 +277,32 @@ def canli_haric(rel, a=None):
     return y in {a.get("yonetim_yol", "yonetim"), a.get("defter_yol", "defter"), "paket", "kurulum"}
 
 
+_LINK_RX = re.compile(r"(`\[[^`\]]*`(?:" + NODE + r")?:/page/[^`\]]+\.mu)\]")
+
+
+def _canli_link(satir):
+    """İç (yenilenen) hâlde bu node'un alan içermeyen sayfa linklerine canli=1 ekler:
+    ziyaretçi başka sayfaya geçince otomatik yenileme açık kalır."""
+    return _LINK_RX.sub(lambda m: m.group(1) + "`canli=1]", satir)
+
+
+def _ic_cikti():
+    import io, atexit
+    gercek = sys.stdout
+    tampon = io.StringIO()
+    sys.stdout = tampon
+
+    def bitir():
+        try:
+            gercek.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+        gercek.write("\n".join(_canli_link(x) for x in tampon.getvalue().split("\n")))
+        gercek.flush()
+    atexit.register(bitir)
+    tampon.reconfigure = lambda **k: None
+
+
 def canli_sarmal(dosya):
     """Sayfa başında çağrılır. Ziyaretçi otomatik yenilemeyi açtıysa (var_canli=1) sayfa,
     CANLI_SN'de bir kendini yenileyen bölüm (partial) olarak verilir ve betik biter."""
@@ -285,7 +311,10 @@ def canli_sarmal(dosya):
     except ValueError:
         return
     _aktif["rel"], _aktif["ic"] = rel, bool(os.environ.get("AFO_IC"))
-    if _aktif["ic"] or rel.startswith(("..", IC + "/")):
+    if _aktif["ic"]:
+        _ic_cikti()
+        return
+    if rel.startswith(("..", IC + "/")):
         return
     a = ayarlar()
     if not a.get("canli_ozellik", True) or canli_haric(rel, a):
