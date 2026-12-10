@@ -11,6 +11,10 @@ DEFTER = os.path.join(STORAGE, "defter.json")
 SAGLIK = os.path.join(STORAGE, "cache", "saglik.json")
 ONB = os.path.join(CMS, "onbellek")
 ONIZLE = bool(os.environ.get("AFOCMS_ONIZLE"))
+NODE = "d4cde9e8844ceae524abfd1fe389c69c"
+CANLI_SN = 3600          # otomatik yenileme aralığı (sn)
+IC = "ic"                # pages/ic/<sayfa>.mu → aynı sayfanın "iç" (yenilenen bölüm) hâli
+_aktif = {"rel": "", "ic": False}
 NB = "\u00a0"
 
 
@@ -213,6 +217,84 @@ def tema():
     return TEMALAR.get(ayarlar().get("tema"), TEMALAR["yesil"])
 
 
+IC_SABLON = """#!/usr/bin/env python3
+# afocms-ic (Afo CMS: otomatik yenileme bölümü, elle düzenleme)
+import os, sys
+p = os.path.join(os.path.dirname(os.path.abspath(__file__)), {hedef!r})
+os.environ["AFO_IC"] = "1"
+os.execv(sys.executable, [sys.executable, p] + sys.argv[1:])
+"""
+
+
+def ic_yaz(rel, pages=None):
+    """pages/ic/<rel> yönlendiricisini yazar (yoksa ya da eskiyse)."""
+    pages = pages or PAGES
+    hedef = os.path.join(pages, IC, rel)
+    icerik = IC_SABLON.format(hedef=os.path.relpath(os.path.join(pages, rel), os.path.dirname(hedef)))
+    try:
+        with open(hedef, encoding="utf-8") as f:
+            if f.read() == icerik:
+                return True
+    except OSError:
+        pass
+    try:
+        os.makedirs(os.path.dirname(hedef), exist_ok=True)
+        with open(hedef + ".tmp", "w", encoding="utf-8") as f:
+            f.write(icerik)
+        os.chmod(hedef + ".tmp", 0o755)
+        os.replace(hedef + ".tmp", hedef)
+        return True
+    except OSError:
+        return False
+
+
+def ic_kur(pages=None):
+    """Çalıştırılabilir her .mu için ic/ karşılığı; hedefi kalmayanları siler."""
+    pages = pages or PAGES
+    kok_ic = os.path.join(pages, IC)
+    var = set()
+    for kok, dirs, files in os.walk(pages):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and os.path.join(kok, d) != kok_ic]
+        for f in files:
+            p = os.path.join(kok, f)
+            if f.endswith(".mu") and os.access(p, os.X_OK):
+                rel = os.path.relpath(p, pages)
+                var.add(rel)
+                ic_yaz(rel, pages)
+    for kok, _, files in os.walk(kok_ic):
+        for f in files:
+            rel = os.path.relpath(os.path.join(kok, f), kok_ic)
+            if rel not in var:
+                try:
+                    os.remove(os.path.join(kok, f))
+                except OSError:
+                    pass
+
+
+def canli_haric(rel, a=None):
+    a = a or ayarlar()
+    y = rel[:-3] if rel.endswith(".mu") else rel
+    return y in {a.get("yonetim_yol", "yonetim"), a.get("defter_yol", "defter"), "paket", "kurulum"}
+
+
+def canli_sarmal(dosya):
+    """Sayfa başında çağrılır. Ziyaretçi otomatik yenilemeyi açtıysa (var_canli=1) sayfa,
+    CANLI_SN'de bir kendini yenileyen bölüm (partial) olarak verilir ve betik biter."""
+    try:
+        rel = os.path.relpath(os.path.realpath(dosya), os.path.realpath(PAGES)).replace(os.sep, "/")
+    except ValueError:
+        return
+    _aktif["rel"], _aktif["ic"] = rel, bool(os.environ.get("AFO_IC"))
+    if _aktif["ic"] or os.environ.get("var_canli") != "1" or rel.startswith(("..", IC + "/")) or canli_haric(rel):
+        return
+    if not ic_yaz(rel):
+        return
+    sys.stdout.reconfigure(encoding="utf-8")
+    print("#!c=0")
+    print(f"`{{{NODE}:/page/{IC}/{rel}`{CANLI_SN}}}")
+    sys.exit(0)
+
+
 class Sayfa:
     def __init__(self, a):
         self.a = a
@@ -284,6 +366,18 @@ class Sayfa:
                 self.p("")
             self.p("`c" + ayr.join(f"`F{self.t['v']}`[{etiket(et)}`{h}]`f" for et, h in sat))
 
+    def yenileme_dugmesi(self):
+        rel = _aktif["rel"]
+        if not rel or rel.startswith(("..", IC + "/")) or canli_haric(rel, self.a):
+            return
+        if _aktif["ic"]:
+            self.p(f"`c`F{self.t['s']}Otomatik yenileme açık · saatte bir`f")
+            self.p("")
+            self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Kapat`:/page/{rel}]`f")
+        else:
+            self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Aç`:/page/{rel}`canli=1]`f")
+        self.p("")
+
     def alt(self, geri=True):
         sk, v = self.t["s"], self.t["v"]
         self.p("")
@@ -292,6 +386,7 @@ class Sayfa:
         if geri:
             self.gezinme()
             self.p("")
+        self.yenileme_dugmesi()
         if self.a.get("alt_metin"):
             self.p("`a" + sar_govde(self.a["alt_metin"], self.W))
             self.p("``")
@@ -880,6 +975,7 @@ def yonetim(a):
 
 
 def calistir(dosya):
+    canli_sarmal(dosya)
     a = ayarlar()
     d = dizin()
     rel = os.path.relpath(os.path.realpath(dosya), os.path.realpath(PAGES))

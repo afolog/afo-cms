@@ -20,6 +20,14 @@ try:
 except Exception:
     _cms = None
 
+if _cms:
+    try:
+        _cms.canli_sarmal(sys.argv[0])
+    except SystemExit:
+        raise
+    except Exception:
+        pass
+
 
 def buyuk(t):
     return str(t).replace("i", "İ").replace("ı", "I").upper()
