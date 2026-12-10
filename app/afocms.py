@@ -338,7 +338,12 @@ def _cikti_cevir(kip, a, hizala):
     tampon = io.StringIO()
     sys.stdout = tampon
 
+    bitti = []
+
     def bitir():
+        if bitti:
+            return
+        bitti.append(1)
         try:
             gercek.reconfigure(encoding="utf-8")
         except Exception:
@@ -354,6 +359,14 @@ def _cikti_cevir(kip, a, hizala):
         gercek.flush()
     atexit.register(bitir)
     tampon.reconfigure = lambda **k: None
+    gercek_exit = os._exit
+
+    def _exit(kod=0):       # os._exit atexit'i çalıştırmaz (paket.mu kullanıyor)
+        try:
+            bitir()
+        finally:
+            gercek_exit(kod)
+    os._exit = _exit
 
 
 def canli_sarmal(dosya):
