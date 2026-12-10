@@ -295,10 +295,10 @@ _LINK_RX = re.compile(r"(`\[[^`\]]*`(?:" + NODE + r")?:/page/)([^`\]]+\.mu)\]")
 
 
 def _link_kip(satir, kip, a):
-    """Bu node'un alan içermeyen sayfa linklerini <kip>/ adresine çevirir (hariç sayfalar düz kalır)."""
+    """Bu node'un alan içermeyen sayfa linklerini <kip>/ adresine çevirir (hariç sayfalar da: durum taşınsın)."""
     def f(m):
         rel = m.group(2)
-        if rel.split("/", 1)[0] in KIPLER or canli_haric(rel, a):
+        if rel.split("/", 1)[0] in KIPLER:
             return m.group(0)
         return f"{m.group(1)}{kip}/{rel}]"
     return _LINK_RX.sub(f, satir)
@@ -368,7 +368,12 @@ def canli_sarmal(dosya):
     if rel.startswith("..") or rel.split("/", 1)[0] in KIPLER:
         return
     a = ayarlar()
-    if not a.get("canli_ozellik", True) or canli_haric(rel, a):
+    if not a.get("canli_ozellik", True):
+        return
+    if canli_haric(rel, a):
+        # bu sayfa yenilenmez ama durum taşınır: linkleri aynı kipte kalsın
+        if kip in ("canli", "duz"):
+            _cikti_cevir(kip, a, hizala=False)
         return
     if kip == IC:
         _cikti_cevir("canli", a, hizala=True)
