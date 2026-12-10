@@ -12,7 +12,7 @@ SAGLIK = os.path.join(STORAGE, "cache", "saglik.json")
 ONB = os.path.join(CMS, "onbellek")
 ONIZLE = bool(os.environ.get("AFOCMS_ONIZLE"))
 NODE = "d4cde9e8844ceae524abfd1fe389c69c"
-CANLI_SN = 3600          # otomatik yenileme aralığı (sn)
+CANLI_DK = 60            # otomatik yenileme aralığı varsayılanı (dk); panel: canli_dk
 IC = "ic"                # pages/ic/<sayfa>.mu → aynı sayfanın "iç" (yenilenen bölüm) hâli
 _aktif = {"rel": "", "ic": False}
 NB = "\u00a0"
@@ -285,13 +285,19 @@ def canli_sarmal(dosya):
     except ValueError:
         return
     _aktif["rel"], _aktif["ic"] = rel, bool(os.environ.get("AFO_IC"))
-    if _aktif["ic"] or os.environ.get("var_canli") != "1" or rel.startswith(("..", IC + "/")) or canli_haric(rel):
+    if _aktif["ic"] or rel.startswith(("..", IC + "/")):
+        return
+    a = ayarlar()
+    if not a.get("canli_ozellik", True) or canli_haric(rel, a):
+        return
+    istek = os.environ.get("var_canli")
+    if not (istek == "1" or (istek is None and a.get("canli_varsayilan", False))):
         return
     if not ic_yaz(rel):
         return
     sys.stdout.reconfigure(encoding="utf-8")
     print("#!c=0")
-    print(f"`{{{NODE}:/page/{IC}/{rel}`{CANLI_SN}}}")
+    print(f"`{{{NODE}:/page/{IC}/{rel}`{int(a.get('canli_dk') or CANLI_DK) * 60}}}")
     sys.exit(0)
 
 
@@ -368,12 +374,15 @@ class Sayfa:
 
     def yenileme_dugmesi(self):
         rel = _aktif["rel"]
-        if not rel or rel.startswith(("..", IC + "/")) or canli_haric(rel, self.a):
+        if not rel or rel.startswith(("..", IC + "/")) or canli_haric(rel, self.a) or not self.a.get("canli_ozellik", True):
             return
         if _aktif["ic"]:
-            self.p(f"`c`F{self.t['s']}Otomatik yenileme açık · saatte bir`f")
+            dk = int(self.a.get("canli_dk") or CANLI_DK)
+            sure = f"{dk // 60} saatte bir" if dk % 60 == 0 and dk >= 60 else f"{dk} dakikada bir"
+            sure = "saatte bir" if dk == 60 else sure
+            self.p(f"`c`F{self.t['s']}Otomatik yenileme açık · {sure}`f")
             self.p("")
-            self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Kapat`:/page/{rel}]`f")
+            self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Kapat`:/page/{rel}`canli=0]`f")
         else:
             self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Aç`:/page/{rel}`canli=1]`f")
         self.p("")

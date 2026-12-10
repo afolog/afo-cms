@@ -678,6 +678,14 @@ function ayarSekme() {
       <div><label>Aynı kişi için bekleme (sn)</label><input type="number" id="sR" value="${a.defter_aralik}"></div>
     </div>
   </div>
+  <div class="kart"><h2 style="font-size:15px">Otomatik yenileme</h2>
+    <div class="satir">
+      <div class="dar"><div class="secenek"><input type="checkbox" id="cO" ${a.canli_ozellik ?? true ? "checked" : ""}><span>Sayfalarda aç/kapat düğmesi olsun</span></div></div>
+      <div class="dar"><div class="secenek"><input type="checkbox" id="cV" ${a.canli_varsayilan ? "checked" : ""}><span>Varsayılan açık</span></div></div>
+      <div><label>Yenileme aralığı (dakika)</label><input type="number" id="cD" min="1" max="1440" value="${a.canli_dk ?? 60}"></div>
+    </div>
+    <div class="ipucu">Açıkken sayfa telefonda bu aralıkla kendini yeniler; her telefon kendi açtığı andan sayar. "Varsayılan açık" seçilirse ziyaretçi kapatmadıkça her sayfa yenilenir (LoRa'da her açılış iki istek olur). Yönetim, defter, paketler ve kurulum hariç.</div>
+  </div>
   <div class="kart"><h2 style="font-size:15px">Node yönetim sayfası (LoRa'dan yönetim)</h2>
     <div class="ipucu" style="margin-top:4px">Columba'dan <code>:/page/${esc(a.yonetim_yol || "yonetim")}.mu</code> adresiyle açılır, menüde görünmez. İnternet ve Wi-Fi olmadan acil yayın, hızlı yazı ve defter yönetimi. Durum: <b>${D.yonetim_acik ? "AÇIK" : "kapalı"}</b></div>
     <div class="satir">
@@ -717,7 +725,7 @@ function ayarSekme() {
   $$(".tema").forEach(b => b.onclick = () => { tema = b.dataset.t; $$(".tema").forEach(x => x.classList.toggle("secili", x === b)); });
   $("#kay").onclick = async () => {
     try {
-      await api("/api/ayarlar", { tema, genislik: $("#sW").value, yazilar_yol: $("#sA").value, defter_yol: $("#sD").value, defter_limit: $("#sL").value, defter_aralik: $("#sR").value });
+      await api("/api/ayarlar", { tema, genislik: $("#sW").value, yazilar_yol: $("#sA").value, defter_yol: $("#sD").value, defter_limit: $("#sL").value, defter_aralik: $("#sR").value, canli_ozellik: $("#cO").checked, canli_varsayilan: $("#cV").checked, canli_dk: $("#cD").value });
       await yenile(); bildir("Ayarlar kaydedildi"); ayarSekme();
     } catch (e) { hataYakala(e); }
   };
