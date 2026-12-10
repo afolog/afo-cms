@@ -103,6 +103,16 @@ def icerik(id_):
     return oku(os.path.join(CMS, "icerik", id_ + ".json"), {}) or {}
 
 
+def buyuk_bas(s):
+    """Menü öğesi: her kelimenin ilk harfi büyük (Türkçe i→İ, ı→I); gerisine dokunulmaz (LoRa kalır)."""
+    def bas(k):
+        if not k:
+            return k
+        c = k[0]
+        return ({"i": "İ", "ı": "I"}.get(c) or c.upper()) + k[1:]
+    return " ".join(bas(k) for k in str(s).split(" "))
+
+
 def etiket(s):
     # link etiketinde ] ve ` olmamalı (Columba linki keser)
     return str(s).replace("]", ")").replace("[", "(").replace("`", "'")
@@ -252,12 +262,12 @@ class Sayfa:
     def gezinme(self):
         """Sayfa altı yatay menü: Ana sayfa + menüdeki tüm sayfalar, ortalı, satır uzunluğuna göre bölünür.
         Emoji yok (satır ortasında hizayı bozar); etiket emojiyle başlıyorsa atılır."""
-        ogeler = [("Ana sayfa", ":/page/index.mu")]
+        ogeler = [("Ana Sayfa", ":/page/index.mu")]
         for m in (self.a.get("menu") or []):
             et = str(m.get("etiket", "?")).strip()
             while et and (genislik(et[0]) == 2 or et[0] in "\ufe0f\u200d"):
                 et = et[1:]
-            ogeler.append((et.strip() or "?", m.get("hedef", ":/page/index.mu")))
+            ogeler.append((buyuk_bas(et.strip() or "?"), m.get("hedef", ":/page/index.mu")))
         satirlar, sat, w = [], [], 0
         for et, h in ogeler:
             g = genislik(et)
@@ -435,7 +445,7 @@ def ana_sayfa(a, d):
         s.p("")
         for i, m in enumerate(menu, 1):
             ek = " `Ffa0📴 son veri`f" if not sayfa_acik(m.get("hedef", "")) else ""
-            s.p(f"{ikon(m)} `F{s.t['y']}`[{etiket(m.get('etiket', '?'))}`{m.get('hedef', ':/page/index.mu')}]`f{ek}")
+            s.p(f"{ikon(m)} `F{s.t['y']}`[{etiket(buyuk_bas(m.get('etiket', '?')))}`{m.get('hedef', ':/page/index.mu')}]`f{ek}")
             if a.get("menu_aralik"):
                 s.p("")
     s.alt(geri=False)
@@ -902,7 +912,7 @@ def calistir(dosya):
         print("#!c=0")
         print(">Hata")
         print(f"Sayfa oluşturulamadı: {type(e).__name__}")
-        print("`[« Ana sayfa`:/page/index.mu]")
+        print("`[« Ana Sayfa`:/page/index.mu]")
 
 
 if __name__ == "__main__":
