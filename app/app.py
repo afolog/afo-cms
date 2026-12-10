@@ -103,16 +103,14 @@ def stub_yaz(yol):
     with open(p, "w", encoding="utf-8") as f:
         f.write(STUB)
     os.chmod(p, 0o755)
-    afocms.ic_yaz(yol + ".mu", PAGES)
+    for k in afocms.KIPLER:
+        afocms.ic_yaz(yol + ".mu", PAGES, k)
 
 
 def stub_sil(yol):
     if stub_mu(yol):
         os.remove(mu(yol))
-        try:
-            os.remove(os.path.join(PAGES, afocms.IC, yol + ".mu"))
-        except OSError:
-            pass
+        afocms.kip_sil(yol + ".mu", PAGES)
         d = os.path.dirname(mu(yol))
         while os.path.realpath(d) != os.path.realpath(PAGES):
             try:
@@ -384,7 +382,7 @@ def cikis():
 def dosyalar():
     out = []
     for kok, dirs, files in os.walk(PAGES):
-        dirs[:] = [d for d in dirs if not d.startswith(".") and os.path.join(kok, d) != os.path.join(PAGES, afocms.IC)]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not (kok == PAGES and d in afocms.KIPLER)]
         for f in files:
             if f.startswith(".") or f.endswith(".tmp"):
                 continue

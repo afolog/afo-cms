@@ -14,7 +14,7 @@ ONIZLE = bool(os.environ.get("AFOCMS_ONIZLE"))
 NODE = "d4cde9e8844ceae524abfd1fe389c69c"
 CANLI_DK = 60            # otomatik yenileme aralığı varsayılanı (dk); panel: canli_dk
 IC = "ic"                # pages/ic/<sayfa>.mu → aynı sayfanın "iç" (yenilenen bölüm) hâli
-_aktif = {"rel": "", "ic": False}
+_aktif = {"rel": "", "ic": False, "kip": ""}
 NB = "\u00a0"
 
 
@@ -217,20 +217,24 @@ def tema():
     return TEMALAR.get(ayarlar().get("tema"), TEMALAR["yesil"])
 
 
-IC_SABLON = """#!/usr/bin/env python3
-# afocms-ic (Afo CMS: otomatik yenileme bölümü, elle düzenleme)
+KIPLER = {"ic": "AFO_IC", "canli": "AFO_CANLI", "duz": "AFO_DUZ"}
+# ic/    : yenilenen bölümün içi (partial)        canli/ : yenileme açık (bölümü çağıran dış sayfa)
+# duz/   : yenileme kapalı (varsayılan açıkken)    Columba partial içindeki link alanlarını (`x=1) iletmediği için
+#          durum alanla değil adresle taşınır.
+KIP_SABLON = """#!/usr/bin/env python3
+# afocms-ic (Afo CMS: otomatik yenileme yönlendiricisi, elle düzenleme)
 import os, sys
 p = os.path.join(os.path.dirname(os.path.abspath(__file__)), {hedef!r})
-os.environ["AFO_IC"] = "1"
+os.environ[{env!r}] = "1"
 os.execv(sys.executable, [sys.executable, p] + sys.argv[1:])
 """
 
 
-def ic_yaz(rel, pages=None):
-    """pages/ic/<rel> yönlendiricisini yazar (yoksa ya da eskiyse)."""
+def ic_yaz(rel, pages=None, kip=IC):
+    """pages/<kip>/<rel> yönlendiricisini yazar (yoksa ya da eskiyse)."""
     pages = pages or PAGES
-    hedef = os.path.join(pages, IC, rel)
-    icerik = IC_SABLON.format(hedef=os.path.relpath(os.path.join(pages, rel), os.path.dirname(hedef)))
+    hedef = os.path.join(pages, kip, rel)
+    icerik = KIP_SABLON.format(hedef=os.path.relpath(os.path.join(pages, rel), os.path.dirname(hedef)), env=KIPLER[kip])
     try:
         with open(hedef, encoding="utf-8") as f:
             if f.read() == icerik:
@@ -248,27 +252,37 @@ def ic_yaz(rel, pages=None):
         return False
 
 
+def kip_sil(rel, pages=None):
+    for k in KIPLER:
+        try:
+            os.remove(os.path.join(pages or PAGES, k, rel))
+        except OSError:
+            pass
+
+
 def ic_kur(pages=None):
-    """Çalıştırılabilir her .mu için ic/ karşılığı; hedefi kalmayanları siler."""
+    """Çalıştırılabilir her .mu için ic/, canli/, duz/ karşılıkları; hedefi kalmayanları siler."""
     pages = pages or PAGES
-    kok_ic = os.path.join(pages, IC)
+    kokler = {os.path.join(pages, k) for k in KIPLER}
     var = set()
     for kok, dirs, files in os.walk(pages):
-        dirs[:] = [d for d in dirs if not d.startswith(".") and os.path.join(kok, d) != kok_ic]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and os.path.join(kok, d) not in kokler]
         for f in files:
             p = os.path.join(kok, f)
             if f.endswith(".mu") and os.access(p, os.X_OK):
                 rel = os.path.relpath(p, pages)
                 var.add(rel)
-                ic_yaz(rel, pages)
-    for kok, _, files in os.walk(kok_ic):
-        for f in files:
-            rel = os.path.relpath(os.path.join(kok, f), kok_ic)
-            if rel not in var:
-                try:
-                    os.remove(os.path.join(kok, f))
-                except OSError:
-                    pass
+                for k in KIPLER:
+                    ic_yaz(rel, pages, k)
+    for kk in kokler:
+        for kok, _, files in os.walk(kk):
+            for f in files:
+                rel = os.path.relpath(os.path.join(kok, f), kk)
+                if rel not in var:
+                    try:
+                        os.remove(os.path.join(kok, f))
+                    except OSError:
+                        pass
 
 
 def canli_haric(rel, a=None):
@@ -277,13 +291,17 @@ def canli_haric(rel, a=None):
     return y in {a.get("yonetim_yol", "yonetim"), a.get("defter_yol", "defter"), "paket", "kurulum"}
 
 
-_LINK_RX = re.compile(r"(`\[[^`\]]*`(?:" + NODE + r")?:/page/[^`\]]+\.mu)\]")
+_LINK_RX = re.compile(r"(`\[[^`\]]*`(?:" + NODE + r")?:/page/)([^`\]]+\.mu)\]")
 
 
-def _canli_link(satir):
-    """İç (yenilenen) hâlde bu node'un alan içermeyen sayfa linklerine canli=1 ekler:
-    ziyaretçi başka sayfaya geçince otomatik yenileme açık kalır."""
-    return _LINK_RX.sub(lambda m: m.group(1) + "`canli=1]", satir)
+def _link_kip(satir, kip, a):
+    """Bu node'un alan içermeyen sayfa linklerini <kip>/ adresine çevirir (hariç sayfalar düz kalır)."""
+    def f(m):
+        rel = m.group(2)
+        if rel.split("/", 1)[0] in KIPLER or canli_haric(rel, a):
+            return m.group(0)
+        return f"{m.group(1)}{kip}/{rel}]"
+    return _LINK_RX.sub(f, satir)
 
 
 _ETIKET_RX = re.compile(r"`\[([^`\]]*)`([^`\]]*)(?:`[^\]]*)?\]")
@@ -313,7 +331,8 @@ def _hizala(satirlar, ekran):
     return out
 
 
-def _ic_cikti():
+def _cikti_cevir(kip, a, hizala):
+    """Sayfa çıktısını tamponla; bitince linkleri <kip>/ yap (ve gerekirse NB ile hizala)."""
     import io, atexit
     gercek = sys.stdout
     tampon = io.StringIO()
@@ -324,42 +343,46 @@ def _ic_cikti():
             gercek.reconfigure(encoding="utf-8")
         except Exception:
             pass
-        try:
-            ekran = int(ayarlar().get("ekran_genislik") or 50)
-        except Exception:
-            ekran = 50
-        satirlar = _hizala(tampon.getvalue().split("\n"), ekran)
-        gercek.write("\n".join(_canli_link(x) for x in satirlar))
+        satirlar = tampon.getvalue().split("\n")
+        if hizala:
+            try:
+                ekran = int(a.get("ekran_genislik") or 50)
+            except Exception:
+                ekran = 50
+            satirlar = _hizala(satirlar, ekran)
+        gercek.write("\n".join(_link_kip(x, kip, a) for x in satirlar))
         gercek.flush()
     atexit.register(bitir)
     tampon.reconfigure = lambda **k: None
 
 
 def canli_sarmal(dosya):
-    """Sayfa başında çağrılır. Ziyaretçi otomatik yenilemeyi açtıysa (var_canli=1) sayfa,
-    CANLI_SN'de bir kendini yenileyen bölüm (partial) olarak verilir ve betik biter."""
+    """Sayfa başında çağrılır. Yenileme açıksa sayfa, canli_dk'da bir kendini yenileyen
+    bölüm (partial, ic/ adresi) olarak verilir ve betik biter."""
     try:
         rel = os.path.relpath(os.path.realpath(dosya), os.path.realpath(PAGES)).replace(os.sep, "/")
     except ValueError:
         return
-    _aktif["rel"], _aktif["ic"] = rel, bool(os.environ.get("AFO_IC"))
-    if _aktif["ic"]:
-        _ic_cikti()
-        return
-    if rel.startswith(("..", IC + "/")):
+    kip = next((k for k, e in KIPLER.items() if os.environ.get(e)), "")
+    _aktif["rel"], _aktif["kip"], _aktif["ic"] = rel, kip, kip == IC
+    if rel.startswith("..") or rel.split("/", 1)[0] in KIPLER:
         return
     a = ayarlar()
     if not a.get("canli_ozellik", True) or canli_haric(rel, a):
         return
-    istek = os.environ.get("var_canli")
-    if not (istek == "1" or (istek is None and a.get("canli_varsayilan", False))):
+    if kip == IC:
+        _cikti_cevir("canli", a, hizala=True)
         return
-    if not ic_yaz(rel):
-        return
-    sys.stdout.reconfigure(encoding="utf-8")
-    print("#!c=0")
-    print(f"`{{{NODE}:/page/{IC}/{rel}`{int(a.get('canli_dk') or CANLI_DK) * 60}}}")
-    sys.exit(0)
+    varsayilan = bool(a.get("canli_varsayilan", False))
+    if kip == "canli" or (kip == "" and varsayilan and os.environ.get("var_canli") != "0"):
+        if not ic_yaz(rel):
+            return
+        sys.stdout.reconfigure(encoding="utf-8")
+        print("#!c=0")
+        print(f"`{{{NODE}:/page/{IC}/{rel}`{int(a.get('canli_dk') or CANLI_DK) * 60}}}")
+        sys.exit(0)
+    if kip == "duz" and varsayilan:
+        _cikti_cevir("duz", a, hizala=False)
 
 
 class Sayfa:
@@ -437,7 +460,8 @@ class Sayfa:
 
     def yenileme_dugmesi(self):
         rel = _aktif["rel"]
-        if not rel or rel.startswith(("..", IC + "/")) or canli_haric(rel, self.a) or not self.a.get("canli_ozellik", True):
+        if not rel or rel.startswith("..") or rel.split("/", 1)[0] in KIPLER or canli_haric(rel, self.a) \
+                or not self.a.get("canli_ozellik", True):
             return
         if _aktif["ic"]:
             dk = int(self.a.get("canli_dk") or CANLI_DK)
@@ -445,9 +469,9 @@ class Sayfa:
             sure = "saatte bir" if dk == 60 else sure
             self.p(f"`c`F{self.t['s']}Otomatik yenileme açık · {sure}`f")
             self.p("")
-            self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Kapat`:/page/{rel}`canli=0]`f")
+            self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Kapat`:/page/duz/{rel}]`f")
         else:
-            self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Aç`:/page/{rel}`canli=1]`f")
+            self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Aç`:/page/canli/{rel}]`f")
         self.p("")
 
     def alt(self, geri=True):
