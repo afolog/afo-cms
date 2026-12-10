@@ -352,6 +352,8 @@ class Sayfa:
         Emoji yok (satır ortasında hizayı bozar); etiket emojiyle başlıyorsa atılır."""
         ogeler = [("Ana Sayfa", ":/page/index.mu")]
         for m in (self.a.get("menu") or []):
+            if not sayfa_acik(m.get("hedef", "")):
+                continue
             et = str(m.get("etiket", "?")).strip()
             while et and (genislik(et[0]) == 2 or et[0] in "\ufe0f\u200d"):
                 et = et[1:]
@@ -524,6 +526,19 @@ def ana_sayfa(a, d):
             renk = v if deg not in ("OFFLINE", "?") else "f80"
             nokta = "🟢" if deg == "ONLINE" else ("🔴" if deg == "OFFLINE" else "")
             s.p(f"{ik} `F{sk}{ad}{NB * (9 - len(ad))}`f `F{renk}{deg}`f {nokta}".rstrip())
+            if ad == "İnternet":
+                kapali = [buyuk_bas(str(m.get("etiket", "?")).strip()) for m in (a.get("menu") or [])
+                          if not sayfa_acik(m.get("hedef", ""))]
+                if kapali:
+                    satir, sat = [], "Kapalı: " + kapali[0]
+                    for k in kapali[1:]:
+                        if genislik(sat + " · " + k) > s.W - 5:
+                            satir.append(sat); sat = k
+                        else:
+                            sat += " · " + k
+                    satir.append(sat)
+                    for i, sat in enumerate(satir):
+                        s.p(f"{NB * 3}`Ff80{'✕ ' if i == 0 else NB * 2}{sat.replace(' ', NB)}`f")
         g, pilde = guc_durum()
         if g:
             s.p(f"{'🔋' if pilde else '🔌'} `F{sk}Güç{NB * 6}`f `F{'f80' if pilde else v}{g}`f")
@@ -549,8 +564,9 @@ def ana_sayfa(a, d):
         s.p(f"`F{b}`!🧭 MENÜ`!`f")
         s.p("")
         for i, m in enumerate(menu, 1):
-            ek = " `Ffa0📴 son veri`f" if not sayfa_acik(m.get("hedef", "")) else ""
-            s.p(f"{ikon(m)} `F{s.t['y']}`[{etiket(buyuk_bas(m.get('etiket', '?')))}`{m.get('hedef', ':/page/index.mu')}]`f{ek}")
+            if not sayfa_acik(m.get("hedef", "")):
+                continue    # internet servisi şu an yok → menüde gösterme (durumda "✕ Kapalı" yazar)
+            s.p(f"{ikon(m)} `F{s.t['y']}`[{etiket(buyuk_bas(m.get('etiket', '?')))}`{m.get('hedef', ':/page/index.mu')}]`f")
             if a.get("menu_aralik"):
                 s.p("")
     s.alt(geri=False)
