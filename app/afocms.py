@@ -541,7 +541,8 @@ def ana_sayfa(a, d):
             s.p(f"`F{sk}{tarih_kisa(x['tarih'])}`f `F{v}`_`[{etiket(x['baslik'])}`{link(x['yol'])}]`_`f")
             if a.get("menu_aralik"):
                 s.p("")
-        s.p(f"`F{sk}»`f `F{v}`[Tüm Yazılar`{link(a.get('yazilar_yol', 'yazilar'))}]`f")
+        s.p(f"`c`F{v}`[≡ Tüm Yazılar`{link(a.get('yazilar_yol', 'yazilar'))}]`f")
+        s.p("`a")
     menu = a.get("menu") or []
     if menu:
         s.p("")
