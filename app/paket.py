@@ -19,7 +19,7 @@ VARSAYILAN_KAYNAK = [
     {"id": "columba", "ad": "Columba (Android)", "tur": "github", "repo": "torlando-tech/columba",
      "filtre": r"official-rns-py-(arm64-v8a|armeabi-v7a)-no-sentry\.apk$", "beta": True, "acik": True},
     {"id": "sideband", "ad": "Sideband (Android · Linux · Windows)", "tur": "github", "repo": "markqvist/Sideband",
-     "filtre": r"(arm64[-_]v8a.*\.apk|\.whl|\.exe|\.zip)$", "beta": False, "acik": True},
+     "filtre": r"(\.apk|\.whl|\.exe|\.zip)$", "beta": False, "acik": True},
     {"id": "meshchat", "ad": "MeshChat (Windows · Linux)", "tur": "github", "repo": "liamcottle/reticulum-meshchat",
      "filtre": r"(\.exe|\.AppImage)$", "beta": False, "acik": True},
     {"id": "rnode", "ad": "RNode firmware", "tur": "github", "repo": "markqvist/RNode_Firmware",
