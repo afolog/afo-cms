@@ -437,7 +437,7 @@ def ana_sayfa(a, d):
             s.p(f"`F{sk}{tarih_kisa(x['tarih'])}`f `F{v}`_`[{etiket(x['baslik'])}`{link(x['yol'])}]`_`f")
             if a.get("menu_aralik"):
                 s.p("")
-        s.p(f"`F{sk}»`f `F{v}`[Tüm yazılar`{link(a.get('yazilar_yol', 'yazilar'))}]`f")
+        s.p(f"`F{sk}»`f `F{v}`[Tüm Yazılar`{link(a.get('yazilar_yol', 'yazilar'))}]`f")
     menu = a.get("menu") or []
     if menu:
         s.p("")
@@ -482,7 +482,7 @@ def icerik_sayfasi(a, d, x):
             if i > 0:
                 s.p(f"`r`F{s.t['v']}`[{etiket(y[i-1]['baslik'])} »`{link(y[i-1]['yol'])}]`f")
                 s.p("`a")
-            s.p(f"`c`F{s.t['v']}`[≡ Tüm yazılar`{link(a.get('yazilar_yol', 'yazilar'))}]`f")
+            s.p(f"`c`F{s.t['v']}`[≡ Tüm Yazılar`{link(a.get('yazilar_yol', 'yazilar'))}]`f")
             s.p("`a")
     s.alt()
     s.bas()

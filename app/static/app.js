@@ -466,7 +466,7 @@ function anaSekme() {
     <label>Alt bilgi (her sayfanın en altı)</label><textarea id="aL" rows="3">${esc(a.alt_metin)}</textarea></div>`;
   const secenekler = () => {
     const l = D.dizin.filter(x => x.durum === "yayinda").map(x => [":/page/" + x.yol + ".mu", x.baslik]);
-    const ozel = [[":/page/" + (D.ayarlar.yazilar_yol || "yazilar") + ".mu", "Tüm yazılar"], [":/page/" + (D.ayarlar.defter_yol || "defter") + ".mu", "Ziyaretçi defteri"]];
+    const ozel = [[":/page/" + (D.ayarlar.yazilar_yol || "yazilar") + ".mu", "Tüm Yazılar"], [":/page/" + (D.ayarlar.defter_yol || "defter") + ".mu", "Ziyaretçi Defteri"]];
     const eski = D.dosyalar.filter(f => !f.cms && f.yol.endsWith(".mu") && !/\.(yedek|logolu|bak|eski)/.test(f.yol) && f.yol !== "index.mu").map(f => [":/page/" + f.yol, f.yol.replace(/\.mu$/, "")]);
     return [...ozel, ...l, ...eski];
   };
