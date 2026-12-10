@@ -249,13 +249,38 @@ class Sayfa:
         else:
             self.kutu(buyuk(kucuk), time.strftime("%H:%M"))
 
+    def gezinme(self):
+        """Sayfa altı yatay menü: Ana sayfa + menüdeki tüm sayfalar, ortalı, satır uzunluğuna göre bölünür.
+        Emoji yok (satır ortasında hizayı bozar); etiket emojiyle başlıyorsa atılır."""
+        ogeler = [("Ana sayfa", ":/page/index.mu")]
+        for m in (self.a.get("menu") or []):
+            et = str(m.get("etiket", "?")).strip()
+            while et and (genislik(et[0]) == 2 or et[0] in "\ufe0f\u200d"):
+                et = et[1:]
+            ogeler.append((et.strip() or "?", m.get("hedef", ":/page/index.mu")))
+        satirlar, sat, w = [], [], 0
+        for et, h in ogeler:
+            g = genislik(et)
+            if sat and w + 3 + g > self.W:
+                satirlar.append(sat)
+                sat, w = [], 0
+            w += g + (3 if sat else 0)
+            sat.append((et, h))
+        if sat:
+            satirlar.append(sat)
+        ayr = f"`F{self.t['s']}{NB}·{NB}`f"
+        for i, sat in enumerate(satirlar):
+            if i:
+                self.p("")
+            self.p("`c" + ayr.join(f"`F{self.t['v']}`[{etiket(et)}`{h}]`f" for et, h in sat))
+
     def alt(self, geri=True):
         sk, v = self.t["s"], self.t["v"]
         self.p("")
         self.p(cizgi_satiri(self.t))
         self.p("")
         if geri:
-            self.p(f"`c🏠 `F{v}`[Ana menü`:/page/index.mu]`f")
+            self.gezinme()
             self.p("")
         if self.a.get("alt_metin"):
             self.p("`a" + sar_govde(self.a["alt_metin"], self.W))
