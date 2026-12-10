@@ -529,6 +529,11 @@ def icerik_sil(id_):
         yaz(os.path.join(YEDEK, time.strftime("%Y%m%d-%H%M%S-silinen-") + id_ + ".json"), dict(x, govde=g.get("govde", "")))
         os.remove(src)
     yaz(os.path.join(CMS, "dizin.json"), [k for k in d if k["id"] != id_])
+    hedefler = {f":/page/{y}.mu" for y in [x["yol"]] + list(x.get("eski_yollar") or [])}
+    a = ayarlar()
+    if any(m.get("hedef") in hedefler for m in a.get("menu", [])):
+        a["menu"] = [m for m in a["menu"] if m.get("hedef") not in hedefler]
+        yaz(os.path.join(CMS, "site.json"), a)
     return jsonify(ok=True)
 
 
