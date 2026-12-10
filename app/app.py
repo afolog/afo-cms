@@ -558,7 +558,7 @@ def ayar_kaydet():
     if j.get("tema") in afocms.TEMALAR:
         a["tema"] = j["tema"]
     for k, lo, hi in (("genislik", 28, 80), ("son_yazi", 0, 20), ("defter_limit", 10, 1000), ("defter_aralik", 0, 3600),
-                     ("paket_aralik", 1, 720), ("paket_izin_saat", 1, 24), ("canli_dk", 1, 1440)):
+                     ("paket_aralik", 1, 720), ("paket_izin_saat", 1, 24), ("canli_dk", 1, 1440), ("ekran_genislik", 30, 120)):
         if k in j:
             try:
                 a[k] = max(lo, min(hi, int(j[k])))

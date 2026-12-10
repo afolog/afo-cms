@@ -286,6 +286,33 @@ def _canli_link(satir):
     return _LINK_RX.sub(lambda m: m.group(1) + "`canli=1]", satir)
 
 
+_ETIKET_RX = re.compile(r"`\[([^`\]]*)`([^`\]]*)(?:`[^\]]*)?\]")
+_BICIM_RX = re.compile(r"`[FB][0-9a-fA-F]{3}|`[fb!*_=clra]|``")
+
+
+def _gorunen(satir):
+    t = _ETIKET_RX.sub(lambda m: m.group(1) or m.group(2), satir)
+    return _BICIM_RX.sub("", t)
+
+
+def _hizala(satirlar, ekran):
+    """Columba partial içinde `c/`r uygulamıyor → hizayı NB boşlukla verir."""
+    out, hiza = [], "l"
+    for x in satirlar:
+        if x.startswith("#"):
+            out.append(x)
+            continue
+        while len(x) >= 2 and x[0] == "`" and x[1] in "clra":
+            hiza = "l" if x[1] in "la" else x[1]
+            x = x[2:]
+        if hiza != "l" and x.strip():
+            w = genislik(_gorunen(x))
+            bos = max(0, ekran - w) // (2 if hiza == "c" else 1)
+            x = NB * bos + x
+        out.append(x)
+    return out
+
+
 def _ic_cikti():
     import io, atexit
     gercek = sys.stdout
@@ -297,7 +324,12 @@ def _ic_cikti():
             gercek.reconfigure(encoding="utf-8")
         except Exception:
             pass
-        gercek.write("\n".join(_canli_link(x) for x in tampon.getvalue().split("\n")))
+        try:
+            ekran = int(ayarlar().get("ekran_genislik") or 50)
+        except Exception:
+            ekran = 50
+        satirlar = _hizala(tampon.getvalue().split("\n"), ekran)
+        gercek.write("\n".join(_canli_link(x) for x in satirlar))
         gercek.flush()
     atexit.register(bitir)
     tampon.reconfigure = lambda **k: None
