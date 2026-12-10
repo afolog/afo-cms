@@ -725,7 +725,25 @@ def _paket_ozet():
 @giris_gerekli
 def paket_liste():
     return jsonify(kaynaklar=_paket_ozet(), son=paket.durum().get("son", 0), calisiyor=paket.calisiyor(),
-                   toplam=paket.toplam(), linux=paket.durum().get("k", {}).get("linux"))
+                   toplam=paket.toplam(), linux=paket.durum().get("k", {}).get("linux"),
+                   zim=[dict(x, baslik=_zim_ad(x["ad"])) for x in paket.zim_listesi()])
+
+
+ZIM_ADLAR = [("wikipedia_tr", "Vikipedi (Türkçe, resimsiz)"), ("mdwiki_en", "WikiMed tıp ansiklopedisi (İngilizce)"),
+             ("zimgit-post-disaster", "Afet sonrası yaşam (İngilizce)"), ("zimgit-medicine", "Tıp ve ilk yardım (İngilizce)"),
+             ("zimgit-water", "Su temini ve arıtma (İngilizce)"), ("zimgit-food-preparation", "Yiyecek hazırlama ve saklama (İngilizce)")]
+
+
+def _zim_ad(f):
+    return next((b for o, b in ZIM_ADLAR if f.startswith(o)), f.rsplit("_", 1)[0])
+
+
+@app.get("/zim/<ad>")
+def zim_indir(ad):
+    """Kiwix içeriği indirme (yerel ağ, giriş gerekmez)."""
+    if not any(x["ad"] == ad for x in paket.zim_listesi()):
+        abort(404)
+    return send_from_directory(paket.ZIM, ad, as_attachment=True)
 
 
 @app.post("/api/paketler/kontrol")
@@ -743,7 +761,7 @@ def paket_kontrol():
 def paket_kaynak():
     j = request.json or {}
     l = paket.kaynaklar()
-    tur = j.get("tur") if j.get("tur") in ("github", "pypi") else "github"
+    tur = j.get("tur") if j.get("tur") in ("github", "pypi", "osmand", "osmand-harita") else "github"
     repo = str(j.get("repo", "")).strip().strip("/")
     repo = re.sub(r"^https?://(github\.com|pypi\.org/project)/", "", repo).strip("/")
     if tur == "github" and not re.fullmatch(r"[\w.\-]+/[\w.\-]+", repo):
@@ -755,7 +773,9 @@ def paket_kaynak():
         re.compile(filtre)
     except re.error:
         return jsonify(hata="Dosya filtresi geçersiz"), 400
-    id_ = slug(j.get("id") or repo.split("/")[-1]).replace("/", "-")[:40] or "paket"
+    if tur.startswith("osmand"):
+        repo = ""
+    id_ = slug(j.get("id") or repo.split("/")[-1] or tur).replace("/", "-")[:40] or "paket"
     var = next((k for k in l if k["id"] == id_), None)
     if not j.get("id"):
         i = 2
@@ -794,6 +814,13 @@ def paket_indir(id_, ad):
     return send_from_directory(klasor, ad, as_attachment=True)
 
 
+NOT_INDIR = {
+    "osmand": "Haritayı kullanmak için önce bu uygulamayı kur.",
+    "osmand-harita": "Kendi bölgeni indir (Uşak: <b>aegean</b> = Ege). İnince dosyaya dokun → <b>OsmAnd ile aç</b>; "
+                     "OsmAnd haritayı içeri alır, internetsiz çalışır.",
+}
+
+
 @app.get("/indir")
 def indir_sayfa():
     """Herkese açık indirme sayfası (yerel ağ / misafir Wi-Fi) + Linux kurulum rehberi."""
@@ -819,6 +846,14 @@ def indir_sayfa():
         satir.append(f"<h2>{e(k['ad'])} <small>{e(k.get('surum') or '')}{' beta' if k.get('beta') and 'beta' not in str(k.get('surum')).lower() else ''} · {e(k.get('tarih') or '')}</small></h2><ul>")
         satir.extend(dosya_li(k["id"], x) for x in k["dosyalar"])
         satir.append("</ul>")
+        if NOT_INDIR.get(k["tur"]):
+            satir.append(f"<p><small>{NOT_INDIR[k['tur']]}</small></p>")
+    zl = paket.zim_listesi()
+    if zl:
+        satir.append("<h2 id=kiwix>📚 Kiwix içerikleri <small>çevrimdışı Vikipedi ve rehberler</small></h2><ul>"
+                     + "".join(f"<li><a href='/zim/{e(x['ad'])}'>{e(_zim_ad(x['ad']))}</a> <small>{x['boyut'] / 1048576:.0f} MB · {e(x['tarih'])}</small></li>" for x in zl)
+                     + "</ul><p><small>Önce Kiwix uygulamasını kur (yukarıda). Dosyayı indir → Kiwix → ☰ → Dosya seç / Yerel kütüphane → dosyayı seç. "
+                       "Büyük dosyalar; sadece Wi-Fi'de indir. Tarayıcıdan okumak için: <a href='https://wiki.afo'>wiki.afo</a></small></p>")
     govde = "".join(satir) or "<p>Henüz paket yok.</p>"
     r = ["<h1 id=linux>🐧 Linux kurulum</h1>"]
     for tur, x in REHBER:

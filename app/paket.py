@@ -6,7 +6,7 @@ Durum     : <storage>/cms/paketler.json      (sürüm, dosyalar, son kontrol)
 Her gün (ayar: paket_aralik saat) kontrol eder; yeni sürüm inince eskisini siler.
 İnternet yoksa eldekiler kalır.
 """
-import os, re, json, time, hashlib, threading, urllib.request, urllib.error
+import os, re, json, time, hashlib, threading, urllib.request, urllib.error, urllib.parse
 
 DATA = os.environ.get("CMS_DATA", "/data")
 CMS = os.path.join(DATA, "cms")
@@ -26,8 +26,10 @@ VARSAYILAN_KAYNAK = [
      "filtre": r"\.zip$", "beta": False, "acik": True},
     {"id": "kiwix", "ad": "Kiwix (çevrimdışı Vikipedi, Android)", "tur": "github", "repo": "kiwix/kiwix-android",
      "filtre": r"\.apk$", "beta": False, "acik": True},
-    {"id": "organicmaps", "ad": "Organic Maps (çevrimdışı harita, Android)", "tur": "github", "repo": "organicmaps/organicmaps",
-     "filtre": r"\.apk$", "beta": False, "acik": True},
+    {"id": "osmand", "ad": "OsmAnd (çevrimdışı harita, Android)", "tur": "osmand", "repo": "",
+     "filtre": r"^net\.osmand-[\d.]+\.apk$", "beta": False, "acik": True},
+    {"id": "harita", "ad": "Türkiye haritası (OsmAnd)", "tur": "osmand-harita", "repo": "",
+     "filtre": r"^Turkey_", "beta": False, "acik": True},
     {"id": "rns", "ad": "Reticulum (rns)", "tur": "pypi", "repo": "rns", "filtre": "", "beta": False, "acik": True},
     {"id": "lxmf", "ad": "LXMF", "tur": "pypi", "repo": "lxmf", "filtre": "", "beta": False, "acik": True},
     {"id": "nomadnet", "ad": "NomadNet", "tur": "pypi", "repo": "nomadnet", "filtre": "", "beta": False, "acik": True},
@@ -40,6 +42,9 @@ VARSAYILAN_KAYNAK = [
 ]
 LINUX_PAKET = ("rns", "lxmf", "nomadnet", "pyserial", "urwid", "wcwidth", "qrcode", "typing-extensions")
 SILINEN_F = os.path.join(CMS, "paket-silinen.json")
+KALDIRILAN = {"organicmaps"}   # artık varsayılan değil: kayıtlı listeden bir kez çıkarılır
+ZIM = os.environ.get("CMS_ZIM", "/zim")   # /opt/kiwix/zim (salt okunur)
+OSMAND = "https://download.osmand.net"
 
 _kilit = threading.Lock()
 _calisiyor = {"durum": False, "simdi": ""}
@@ -69,6 +74,11 @@ def kaynaklar():
         return k
     # sonradan eklenen varsayılanlar (silinmedikçe)
     silinen = set(_oku(SILINEN_F, []) or [])
+    eski = [x for x in k if x["id"] in KALDIRILAN]
+    if eski:
+        k = [x for x in k if x["id"] not in KALDIRILAN]
+        _yaz(KAYNAK_F, k)
+        _yaz(SILINEN_F, sorted(silinen | {x["id"] for x in eski}))
     var = {x["id"] for x in k}
     yeni = [json.loads(json.dumps(x)) for x in VARSAYILAN_KAYNAK if x["id"] not in var and x["id"] not in silinen]
     if yeni:
@@ -138,6 +148,106 @@ def _pypi(k):
             "sayfa": f"https://pypi.org/project/{k['repo']}/", "dosyalar": dosyalar}
 
 
+def _ham(url, bas=False):
+    r = urllib.request.Request(url, headers={"User-Agent": UA["User-Agent"]}, method="HEAD" if bas else "GET")
+    return urllib.request.urlopen(r, timeout=60)
+
+
+def _surum_t(s):
+    return tuple(int(x) for x in re.findall(r"\d+", s))
+
+
+def _osmand(k):
+    """OsmAnd APK: download.osmand.net/releases/ listesinden en yeni sürüm."""
+    with _ham(OSMAND + "/releases/") as r:
+        html = r.read().decode("utf-8", "replace")
+    rx = re.compile(k.get("filtre") or r"^net\.osmand-[\d.]+\.apk$", re.I)
+    adlar = sorted({a for a in re.findall(r'net\.osmand[^"<>/\s]*\.apk', html) if rx.search(a)},
+                   key=lambda a: _surum_t(a.split("-", 1)[1]))
+    if not adlar:
+        raise RuntimeError("OsmAnd APK bulunamadı")
+    ad = adlar[-1]
+    url = f"{OSMAND}/releases/{ad}"
+    with _ham(url, bas=True) as r:
+        boyut = int(r.headers.get("Content-Length") or 0)
+        lm = r.headers.get("Last-Modified") or ""
+    try:
+        from email.utils import parsedate_to_datetime
+        tarih = parsedate_to_datetime(lm).strftime("%Y-%m-%d")
+    except Exception:
+        tarih = ""
+    return {"surum": ad.split("-", 1)[1][:-4], "tarih": tarih, "beta": False, "sayfa": "https://osmand.net/",
+            "dosyalar": [{"ad": ad, "boyut": boyut, "url": url, "sha256": ""}]}
+
+
+def _osmand_harita(k):
+    """OsmAnd harita bölgeleri (get_indexes). Sunucu .obf.zip verir; açılmış .obf tutulur
+    (telefonda dosyaya dokun → OsmAnd ile aç)."""
+    import gzip, xml.etree.ElementTree as ET
+    with _ham(OSMAND + "/get_indexes") as r:
+        b = r.read()
+    if b[:2] == b"\x1f\x8b":
+        b = gzip.decompress(b)
+    rx = re.compile(k.get("filtre") or "^Turkey_", re.I)
+    dosyalar, tarihler = [], []
+    for e in ET.fromstring(b).iter("region"):
+        ad = e.get("name", "")
+        if e.get("type") != "map" or not ad.endswith(".obf.zip") or not rx.search(ad):
+            continue
+        g, a, y = (e.get("date") or "..").split(".")[:3]
+        t = f"{y}-{a}-{g}"
+        tarihler.append(t)
+        dosyalar.append({"ad": ad[:-4], "boyut": int(e.get("contentSize") or 0), "ts": e.get("timestamp", ""),
+                         "zboyut": int(e.get("containerSize") or 0), "zip": True, "sha256": "",
+                         "url": f"{OSMAND}/download?standard=yes&file={urllib.parse.quote(ad)}"})
+    if not dosyalar:
+        raise RuntimeError("Filtreye uyan harita bölgesi yok")
+    dosyalar.sort(key=lambda x: x["ad"])
+    return {"surum": max(tarihler), "tarih": max(tarihler), "beta": False,
+            "sayfa": "https://osmand.net/docs/user/troubleshooting/maps-data/", "dosyalar": dosyalar}
+
+
+def _zip_ac(url, hedef, zboyut, boyut):
+    """zip'i indir, içindeki .obf'i hedefe aç."""
+    import zipfile
+    z = hedef + ".zip"
+    _indir(url, z, zboyut, "")
+    try:
+        with zipfile.ZipFile(z) as zf:
+            uye = next((n for n in zf.namelist() if n.lower().endswith(".obf")), None)
+            if not uye:
+                raise RuntimeError("zip içinde .obf yok")
+            _calisiyor["simdi"] = f"{os.path.basename(hedef)} · açılıyor"
+            with zf.open(uye) as kaynak, open(hedef + ".part", "wb") as f:
+                while True:
+                    blok = kaynak.read(1 << 20)
+                    if not blok:
+                        break
+                    f.write(blok)
+        if boyut and os.path.getsize(hedef + ".part") != boyut:
+            raise RuntimeError("açılan harita boyutu tutmadı")
+        os.replace(hedef + ".part", hedef)
+    finally:
+        for f in (z, hedef + ".part"):
+            if os.path.exists(f):
+                os.remove(f)
+    return ""
+
+
+def zim_listesi():
+    """Kiwix içerikleri (/opt/kiwix/zim, salt okunur bağlı)."""
+    out = []
+    try:
+        for f in sorted(os.listdir(ZIM)):
+            p = os.path.join(ZIM, f)
+            if f.endswith(".zim") and os.path.isfile(p):
+                out.append({"ad": f, "boyut": os.path.getsize(p),
+                            "tarih": time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(p)))})
+    except OSError:
+        pass
+    return out
+
+
 def _indir(url, hedef, boyut, sha):
     part = hedef + ".part"
     h = hashlib.sha256()
@@ -163,18 +273,24 @@ def _indir(url, hedef, boyut, sha):
 
 
 def kaynak_isle(k):
-    meta = _github(k) if k["tur"] == "github" else _pypi(k)
+    meta = {"github": _github, "pypi": _pypi, "osmand": _osmand, "osmand-harita": _osmand_harita}[k["tur"]](k)
     klasor = os.path.join(KOK, k["id"])
     os.makedirs(klasor, exist_ok=True)
     eski = durum().get("k", {}).get(k["id"], {})
-    eski_sha = {x["ad"]: x.get("sha256", "") for x in eski.get("dosyalar", [])}
+    eski_d = {x["ad"]: x for x in eski.get("dosyalar", [])}
     tut = []
     for x in meta["dosyalar"]:
         p = os.path.join(klasor, x["ad"])
-        if os.path.isfile(p) and os.path.getsize(p) == x["boyut"] and (not x["sha256"] or eski_sha.get(x["ad"]) == x["sha256"]):
-            x["sha256"] = x["sha256"] or eski_sha.get(x["ad"], "")
+        e = eski_d.get(x["ad"], {})
+        if (os.path.isfile(p) and (not x["boyut"] or os.path.getsize(p) == x["boyut"])
+                and (not x["sha256"] or e.get("sha256") == x["sha256"]) and (not x.get("ts") or e.get("ts") == x["ts"])):
+            x["sha256"] = x["sha256"] or e.get("sha256", "")
+        elif x.get("zip"):
+            x["sha256"] = _zip_ac(x["url"], p, x["zboyut"], x["boyut"])
         else:
             x["sha256"] = _indir(x["url"], p, x["boyut"], x["sha256"])
+        if not x["boyut"]:
+            x["boyut"] = os.path.getsize(p)
         tut.append(x["ad"])
     for f in os.listdir(klasor):      # eski sürüm dosyaları
         if f.endswith(".allowed"):
@@ -185,7 +301,8 @@ def kaynak_isle(k):
             except OSError:
                 pass
     for x in meta["dosyalar"]:
-        x.pop("url", None)
+        for a in ("url", "zip", "zboyut"):
+            x.pop(a, None)
     _durum_guncelle(k["id"], surum=meta["surum"], tarih=meta["tarih"], beta=meta["beta"], sayfa=meta["sayfa"],
                     dosyalar=meta["dosyalar"], hata="", kontrol=int(time.time()))
 

@@ -580,12 +580,15 @@ async function paketSekme() {
     ${(p.linux.dosyalar || []).map(x => `<div class="pdos"><a href="/paket/linux/${encodeURIComponent(x.ad)}">${esc(x.ad)}</a><small>${mb(x.boyut)}</small></div>`).join("")}
     <div class="ipucu">rns + lxmf + nomadnet ve bağımlılıkları, kurulum betiğiyle. Rehber: <a href="/indir#linux" target="_blank">/indir</a> · node'da <code>kurulum.mu</code></div></div>` : ""}
   ${p.kaynaklar.filter(k => k.grup !== "linux").map(k => `<div class="kart pk ${k.acik ? "" : "kapali"}" data-id="${esc(k.id)}">
-    <div class="pkb"><div><b>${esc(k.ad)}</b> <small class="rozet">${k.tur === "github" ? "GitHub" : "PyPI"}</small>
+    <div class="pkb"><div><b>${esc(k.ad)}</b> <small class="rozet">${({ github: "GitHub", pypi: "PyPI", osmand: "OsmAnd", "osmand-harita": "OsmAnd" })[k.tur] || k.tur}</small>
       ${k.surum ? `<span class="rozet yayin">${esc(k.surum)}${k.beta && !String(k.surum).toLowerCase().includes("beta") ? " beta" : ""}</span>` : ""} <small style="color:var(--soluk)">${esc(k.tarih || "")}</small></div>
       <div class="sag"><label class="kucuk"><input type="checkbox" class="pAc" ${k.acik ? "checked" : ""}> açık</label><button class="ince pD">Düzenle</button></div></div>
     ${k.hata ? `<div class="hata">${esc(k.hata)}</div>` : ""}
     ${(k.dosyalar || []).map(x => `<div class="pdos"><a href="/paket/${encodeURIComponent(k.id)}/${encodeURIComponent(x.ad)}">${esc(x.ad)}</a><small>${mb(x.boyut)}</small></div>`).join("") || (k.acik ? '<div class="ipucu">Henüz indirilmedi.</div>' : "")}
   </div>`).join("")}
+  ${(p.zim || []).length ? `<div class="kart"><div class="pkb"><div><b>📚 Kiwix içerikleri</b> <small class="rozet">wiki.afo</small></div></div>
+    ${p.zim.map(x => `<div class="pdos"><a href="/zim/${encodeURIComponent(x.ad)}">${esc(x.baslik)}</a><small>${mb(x.boyut)} · ${esc(x.tarih)}</small></div>`).join("")}
+    <div class="ipucu">Sunucudaki Kiwix dosyaları (haftalık <code>kiwix-guncelle</code>). Sadece Wi-Fi'den, <a href="/indir#kiwix" target="_blank">/indir</a> sayfasında.</div></div>` : ""}
   <details class="kart"><summary>Linux paketinin bağımlılıkları (${p.kaynaklar.filter(k => k.grup === "linux").length})</summary>
     ${p.kaynaklar.filter(k => k.grup === "linux").map(k => `<div class="pdos"><span>${esc(k.ad)} ${esc(k.surum || "")}</span><small>${(k.dosyalar || []).map(x => mb(x.boyut)).join(", ") || (k.hata ? "hata" : "—")}</small></div>`).join("")}</details>`;
   $("#pK").onclick = async () => { try { await api("/api/paketler/kontrol", {}); setTimeout(paketSekme, 800); } catch (e) { hataYakala(e); } };
@@ -603,13 +606,14 @@ async function paketSekme() {
 function paketDuzenle(k) {
   modal(`<h2>${k.id ? "Paketi düzenle" : "Paket ekle"}</h2>
     <label>Ad</label><input id="mAd" value="${esc(k.ad || "")}" placeholder="ör. Sideband">
-    <div class="satir"><div class="dar"><label>Kaynak</label><select id="mT"><option value="github">GitHub</option><option value="pypi">PyPI</option></select></div>
+    <div class="satir"><div class="dar"><label>Kaynak</label><select id="mT"><option value="github">GitHub</option><option value="pypi">PyPI</option><option value="osmand">OsmAnd uygulaması</option><option value="osmand-harita">OsmAnd haritası</option></select></div>
     <div><label id="mRL">GitHub deposu</label><input id="mR" value="${esc(k.repo || "")}" placeholder="kullanıcı/depo"></div></div>
     <label>Hangi dosyalar? <small>(boş = hepsi; ör. <code>arm64.*\\.apk$</code> veya <code>\\.exe$</code>)</small></label><input id="mF" value="${esc(k.filtre || "")}">
     <label class="kucuk"><input type="checkbox" id="mB" ${k.beta ? "checked" : ""}> Beta sürümleri de al</label>
     <div class="satir" style="margin-top:12px">${k.id ? '<button class="ince tehlike dar" id="mS">Sil</button>' : ""}<span></span><button class="ince dar" onclick="modalKapat()">Vazgeç</button><button class="ana dar" id="mK">Kaydet</button></div>`, m => {
     $("#mT", m).value = k.tur || "github";
-    const tt = () => { const g = $("#mT", m).value === "github"; $("#mRL", m).textContent = g ? "GitHub deposu" : "PyPI paket adı"; $("#mR", m).placeholder = g ? "kullanıcı/depo" : "ör. rns"; $("#mB", m).parentElement.style.display = g ? "" : "none"; };
+    const tt = () => { const t = $("#mT", m).value, g = t === "github", o = t.startsWith("osmand"); $("#mRL", m).textContent = g ? "GitHub deposu" : "PyPI paket adı"; $("#mR", m).placeholder = g ? "kullanıcı/depo" : "ör. rns"; $("#mR", m).parentElement.style.display = o ? "none" : ""; $("#mB", m).parentElement.style.display = g ? "" : "none";
+      if (t === "osmand-harita" && !$("#mF", m).value) $("#mF", m).value = "^Turkey_"; };
     $("#mT", m).onchange = tt; tt();
     $("#mK", m).onclick = async () => {
       try {
