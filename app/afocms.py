@@ -452,10 +452,6 @@ def canli_sarmal(dosya):
         sys.stdout.reconfigure(encoding="utf-8")
         print("#!c=0")
         print(f"`{{{NODE}:/page/{IC}/{rel}`{int(a.get('canli_dk') or CANLI_DK) * 60}}}")
-        # Ren Browser gibi bölüm yükleyemeyen uygulamalar yalnız ⧖ gösterir → normal sayfaya çıkış
-        t = TEMALAR.get(a.get("tema"), TEMALAR["yesil"])
-        print("")
-        print(f"`F{t['s']}Sayfa gelmediyse: `f`F{t['v']}`[Normal Görünüm`:/page/duz/{rel}]`f")
         sys.exit(0)
     if kip == "duz" and varsayilan:
         _cikti_cevir("duz", a, hizala=False)
