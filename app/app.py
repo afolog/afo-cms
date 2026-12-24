@@ -901,6 +901,9 @@ pre.k code{{font:13px ui-monospace,monospace;color:#7f7}}pre.k button{{position:
 
 paket.arkaplan(lambda: ayarlar().get("paket_aralik", 24))
 
+import saglik
+saglik.baslat()     # 5 dk'da bir: internet sayfalarının kaynakları açılıyor mu
+
 
 # ---------------- arayüz ----------------
 
