@@ -547,7 +547,7 @@ class Sayfa:
             self.p("")
             self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Kapat`:/page/duz/{rel}]`f")
         else:
-            self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Aç`:/page/canli/{rel}]`f")
+            self.p(f"`c`F{self.t['v']}`[Otomatik Yenilemeyi Aç (Columba)`:/page/canli/{rel}]`f")
         self.p("")
 
     def alt(self, geri=True):
