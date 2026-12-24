@@ -194,6 +194,7 @@ def ilk_kurulum():
     except Exception as e:
         print("modül kurulumu:", e, flush=True)
     try:
+        afocms.yuva_kur(PAGES)
         afocms.ic_kur(PAGES)
     except Exception as e:
         print("ic kurulumu:", e, flush=True)
@@ -382,7 +383,7 @@ def cikis():
 def dosyalar():
     out = []
     for kok, dirs, files in os.walk(PAGES):
-        dirs[:] = [d for d in dirs if not d.startswith(".") and not (kok == PAGES and d in afocms.KIPLER)]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not (kok == PAGES and (d in afocms.KIPLER or d == afocms.YUVA))]
         for f in files:
             if f.startswith(".") or f.endswith(".tmp"):
                 continue
@@ -404,7 +405,9 @@ def dosyalar():
 @app.get("/api/durum")
 @giris_gerekli
 def durum():
-    return jsonify(ayarlar=ayarlar(), dizin=dizin(), dosyalar=dosyalar(),
+    a = ayarlar()
+    ac = a.get("acil") or {}
+    return jsonify(ayarlar=a, acil_acik=afocms.acil_acik(ac), acil_bitis=afocms.acil_bitis(ac), dizin=dizin(), dosyalar=dosyalar(),
                    yonetim_acik=os.path.exists(os.path.join(CMS, "yonetim-sifre.json")), sayac=sayac_oku())
 
 
@@ -573,9 +576,13 @@ def ayar_kaydet():
         ac = j["acil"] or {}
         yeni = {"aktif": bool(ac.get("aktif")), "seviye": ac.get("seviye") if ac.get("seviye") in afocms.SEVIYE else "acil",
                 "metin": str(ac.get("metin", ""))[:1000], "her_sayfa": bool(ac.get("her_sayfa", True)),
-                "zaman": (eski.get("acil") or {}).get("zaman", 0)}
-        if yeni["aktif"] and (yeni["metin"] != (eski.get("acil") or {}).get("metin") or not (eski.get("acil") or {}).get("aktif")):
-            yeni["zaman"] = int(time.time())
+                "zaman": (eski.get("acil") or {}).get("zaman", 0), "bitis": 0}
+        if yeni["aktif"]:
+            simdi = int(time.time())
+            if yeni["metin"] != (eski.get("acil") or {}).get("metin") or not afocms.acil_acik(eski.get("acil")):
+                yeni["zaman"] = simdi
+            saat = afocms.acil_saat(ac.get("saat", ""))
+            yeni["bitis"] = simdi + saat * 3600 if saat else 0
         a["acil"] = yeni
     yeniler = {}
     for k in ("yazilar_yol", "defter_yol", "yonetim_yol"):

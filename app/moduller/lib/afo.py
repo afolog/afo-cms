@@ -107,15 +107,29 @@ def metin(t, yaz=print, c=None):
         yaz(f"`F{c}{s}`f" if c else s)
 
 
-def uyari(sayfa, yaz=print):
-    if acik(sayfa):
+def ne_zaman(z):
+    """Bugünse 14:05, dünse dün 14:05, daha eskiyse 23.12 14:05."""
+    if not z:
+        return ""
+    t, n = time.localtime(z), time.localtime()
+    if t[:3] == n[:3]:
+        return time.strftime("%H:%M", t)
+    if t[:3] == time.localtime(time.mktime(n[:3] + (12, 0, 0, 0, 0, -1)) - 86400)[:3]:
+        return time.strftime("dün %H:%M", t)
+    return time.strftime("%d.%m %H:%M", t)
+
+
+def uyari(sayfa, yaz=print, z=None, eski=False):
+    """İnternet yoksa ya da veri tazelenemediyse (eski=True) son verinin zamanını yazar."""
+    net = acik(sayfa)
+    if net and not eski:
         return
-    f = os.path.join(ST, "cache", ONBELLEK.get(sayfa, ""))
-    try:
-        z = time.strftime("%d.%m %H:%M", time.localtime(os.path.getmtime(f)))
-    except Exception:
-        z = "bilinmiyor"
-    yaz(f"`F{KEHRIBAR}📴 İnternet yok · son veri {z}`f")
+    if not z:
+        try:
+            z = os.path.getmtime(os.path.join(ST, "cache", ONBELLEK.get(sayfa, "")))
+        except Exception:
+            z = 0
+    yaz(f"`F{KEHRIBAR}📴 {'Şu an alınamadı' if net else 'İnternet yok'} · son veri {ne_zaman(z) or 'bilinmiyor'}`f")
     yaz("")
 
 

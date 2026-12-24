@@ -66,9 +66,10 @@ def sade(y):
     return y
 
 
-veri = None
+veri, eski, son = None, False, 0
 try:
-    if time.time() - os.path.getmtime(CACHE) < 300 or not afo.acik("deprem"):
+    son = os.path.getmtime(CACHE)       # yalnız başarılı çekimde yazılır
+    if time.time() - son < 300 or not afo.acik("deprem"):
         veri = json.load(open(CACHE))
 except Exception:
     pass
@@ -79,24 +80,31 @@ if not veri:
             veri = {"l": lst, "k": kaynak, "z": time.strftime("%H:%M")}
             os.makedirs(os.path.dirname(CACHE), exist_ok=True)
             json.dump(veri, open(CACHE, "w"))
+            son = time.time()
             break
         except Exception:
             continue
 if not veri:
     try:
         veri = json.load(open(CACHE))
+        eski = True
     except Exception:
         veri = None
 
 P = print
 P("#!c=0")
-afo.uyari("deprem")
+if veri:
+    afo.uyari("deprem", z=son, eski=eski)
 afo.ana("Son Depremler", "deprem")
 P(f"`F{afo.SOLUK}Son 2 gün · büyüklük 2+`f")
 P(f"`F{afo.SOLUK}📍 Uzaklık {MERKEZ}'a göre`f")
 P("")
-if not veri or not veri["l"]:
+if not veri:
     P(f"`F{afo.KEHRIBAR}Veri alınamadı`f")
+elif not veri["l"]:
+    P("Bu sürede 2 ve üstü deprem kaydı yok.")
+    P("")
+    P(f"`F{afo.SOLUK}🛰️ Kaynak {veri['k']} · {afo.ne_zaman(son) or veri['z']}`f")
 else:
     for e in veri["l"]:
         m = e["m"]
@@ -109,7 +117,7 @@ else:
             P(f"      `!{s}`!")
         P(f"      `F{afo.SOLUK}{e['t']}`f · " + (f"`F{afo.KEHRIBAR}⚠️ {uz} km`f" if yakin else f"`F888{uz} km`f"))
         P("")
-    P(f"`F{afo.SOLUK}🛰️ Kaynak {veri['k']} · {veri['z']}`f")
+    P(f"`F{afo.SOLUK}🛰️ Kaynak {veri['k']} · {afo.ne_zaman(son) or veri['z']}`f")
     P(f"`F{afo.SOLUK}🟡 2+  🟠 3+  🔴 4+`f")
 afo.yenile("deprem")
 afo.menu("deprem")

@@ -47,14 +47,22 @@ try:
     veri = json.load(open(CACHE))
 except Exception:
     veri = {}
-eski = False
-if time.time() - veri.get("zaman", 0) > 1800 and afo.acik("piyasa"):
-    for f in (tcmb, altin):
+# z_doviz / z_altin: son BAŞARILI çekim. Olmazsa 5 dk sonra yeniden denenir, eskidiği sayfada yazar.
+simdi = time.time()
+for k in ("z_doviz", "z_altin"):
+    veri.setdefault(k, veri.get("zaman", 0))
+bayat = [(k, f) for k, f in (("z_doviz", tcmb), ("z_altin", altin)) if simdi - veri[k] > 1800]
+if bayat and simdi - veri.get("deneme", 0) > 300 and afo.acik("piyasa"):
+    for k, f in bayat:
         try:
-            veri.update(f())
+            yeni = f()
+            if not any(x in yeni for x in ("USD", "gram")):
+                raise ValueError("boş")
+            veri.update(yeni)
+            veri[k] = simdi
         except Exception:
-            eski = True
-    veri["zaman"] = time.time()
+            pass
+    veri["deneme"] = simdi
     try:
         os.makedirs(os.path.dirname(CACHE), exist_ok=True)
         json.dump(veri, open(CACHE, "w"))
@@ -63,19 +71,28 @@ if time.time() - veri.get("zaman", 0) > 1800 and afo.acik("piyasa"):
 
 P = print
 P("#!c=0")
-afo.uyari("piyasa")
+net = afo.acik("piyasa")
+if not net:
+    afo.uyari("piyasa", z=min(veri["z_doviz"], veri["z_altin"]))
+
+
+def eskiyse(k):
+    if net and simdi - veri[k] > 1800:
+        P(f"`F{afo.KEHRIBAR}📴 Şu an alınamadı · son veri {afo.ne_zaman(veri[k]) or 'yok'}`f")
+
+
 afo.ana("Piyasa", "piyasa")
 afo.baslik("Döviz · TCMB satış", "💱")
 for k, ik in (("USD", "💵"), ("EUR", "💶"), ("GBP", "💷")):
     afo.satir(k, tl(veri.get(k), 4) if veri.get(k) else "—", ik, w=5)
+eskiyse("z_doviz")
 P("")
 afo.baslik("Altın", "🥇")
 afo.satir("Gram", tl(veri.get("gram")), "🟨", w=8)
 afo.satir("Çeyrek", tl(veri.get("ceyrek")), "🪙", w=8)
+eskiyse("z_altin")
 P("")
 P(f"`F{afo.SOLUK}🏦 TCMB {veri.get('tarih', '?')}`f")
 P(f"`F{afo.SOLUK}Altın: Truncgil (resmi değil)`f")
-if eski:
-    P(f"`F{afo.KEHRIBAR}Bazı veriler alınamadı`f")
 afo.yenile("piyasa")
 afo.menu("piyasa")

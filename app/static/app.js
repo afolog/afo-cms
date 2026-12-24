@@ -518,15 +518,16 @@ function anaSekme() {
 
 /* ---------------- acil ---------------- */
 function acilSekme() {
-  const ac = D.ayarlar.acil || {};
+  const ac = D.ayarlar.acil || {}, acik = D.acil_acik;
   $("#icerik").innerHTML = `
   <div class="ust"><h2>Acil durum yayını</h2></div>
-  <div class="kart ${ac.aktif ? "acil-on" : ""}">
-    <div style="font-family:var(--mono);margin-bottom:8px">Durum: <b style="color:${ac.aktif ? "var(--kirmizi)" : "var(--soluk)"}">${ac.aktif ? "YAYINDA" : "kapalı"}</b>${ac.aktif && ac.zaman ? " · " + new Date(ac.zaman * 1000).toLocaleString("tr-TR") : ""}</div>
+  <div class="kart ${acik ? "acil-on" : ""}">
+    <div style="font-family:var(--mono);margin-bottom:8px">Durum: <b style="color:${acik ? "var(--kirmizi)" : "var(--soluk)"}">${acik ? "YAYINDA" : "kapalı"}</b>${acik && ac.zaman ? " · " + new Date(ac.zaman * 1000).toLocaleString("tr-TR") + (D.acil_bitis ? " → " + new Date(D.acil_bitis * 1000).toLocaleString("tr-TR") : " · süresiz") : ""}</div>
     <label>Seviye</label><select id="cS"><option value="bilgi">Duyuru (mavi)</option><option value="uyari">Uyarı (turuncu)</option><option value="acil">ACİL (kırmızı)</option></select>
     <label>Metin</label><textarea id="cM" rows="5" maxlength="1000" placeholder="ör. Elektrik kesintisi bekleniyor. Toplanma alanı: …">${esc(ac.metin)}</textarea>
+    <label>Ne kadar kalsın</label><select id="cZ"><option value="6">6 saat</option><option value="24" selected>1 gün</option><option value="72">3 gün</option><option value="168">1 hafta</option><option value="0">Süresiz (elle kaldırılana kadar)</option></select>
     <div class="secenek"><input type="checkbox" id="cH" ${ac.her_sayfa !== false ? "checked" : ""}><span>Her sayfanın tepesinde göster (yoksa yalnız ana sayfa)</span></div>
-    <div class="satir" style="margin-top:14px"><button class="ana" id="cY">${ac.aktif ? "Güncelle" : "Yayınla"}</button>${ac.aktif ? '<button class="tehlike" id="cK">Yayını kaldır</button>' : ""}</div>
+    <div class="satir" style="margin-top:14px"><button class="ana" id="cY">${acik ? "Güncelle" : "Yayınla"}</button>${acik ? '<button class="tehlike" id="cK">Yayını kaldır</button>' : ""}</div>
     <div class="ipucu">Ana sayfa önbelleğe alınmadığı için açan herkes hemen görür. Diğer sayfalar telefondaki önbellek süresi dolunca görünür.</div>
   </div>
   <div class="kart"><label>Önizleme</label><div class="telefon" style="min-height:0;position:static"><div class="ekran" id="cO"></div></div></div>`;
@@ -542,7 +543,7 @@ function acilSekme() {
   ["#cS", "#cM"].forEach(s => $(s).addEventListener("input", onz)); onz();
   const gonder = async aktif => {
     if (aktif && !$("#cM").value.trim()) return bildir("Metin boş", true);
-    try { await api("/api/ayarlar", { acil: { aktif, seviye: $("#cS").value, metin: $("#cM").value, her_sayfa: $("#cH").checked } }); await yenile(); bildir(aktif ? "Acil yayın açık" : "Yayın kaldırıldı"); acilSekme(); } catch (e) { hataYakala(e); }
+    try { await api("/api/ayarlar", { acil: { aktif, seviye: $("#cS").value, metin: $("#cM").value, her_sayfa: $("#cH").checked, saat: $("#cZ").value } }); await yenile(); bildir(aktif ? "Acil yayın açık" : "Yayın kaldırıldı"); acilSekme(); } catch (e) { hataYakala(e); }
   };
   $("#cY").onclick = () => gonder(true);
   if ($("#cK")) $("#cK").onclick = () => confirm("Yayın kaldırılsın mı?") && gonder(false);

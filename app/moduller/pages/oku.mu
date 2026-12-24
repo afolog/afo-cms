@@ -10,7 +10,12 @@ try:
     veri = json.load(open(os.path.join(ST, "cache", "haber.json")))
 except Exception:
     veri = {"l": []}
-h = next((x for x in veri.get("l", []) if x.get("id") == hid), None)
+yuva = os.environ.get("AFO_HABER", "")
+hepsi = veri.get("l", []) + veri.get("g", [])
+if yuva:
+    h = next((x for x in hepsi if str(x.get("n")) == yuva), None)
+else:
+    h = next((x for x in hepsi if x.get("id") == hid), None)
 
 
 def ozet(d):

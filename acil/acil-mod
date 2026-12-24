@@ -6,6 +6,7 @@
 #   acil-mod durum        Pil, şebeke, modem, servisler
 #   acil-mod hotspot [sn] Sunucu kendi Wi-Fi'ını açar (modem yokken). sn verilirse o kadar sonra kapanır (test)
 #   acil-mod hotspot-kapat
+#   acil-mod hotspot-rapor  Son hotspot denemesinde ne oldu
 #   acil-mod bekci        (servis) Elektrik gidince otomatik açar, gelince kapatır
 #
 # Ayar: /etc/acil-mod.conf   Durum: /var/lib/acil-mod/
@@ -20,7 +21,8 @@ T3_MAC=${T3_MAC:-}
 IFACE=${IFACE:-wlp6s0}
 KORU=${KORU:-"rns-cms caddy"}
 CRON=${CRON:-/etc/cron.d/afo-gece-kapat}
-HS=acil-hotspot
+HS=acil-hotspot            # systemd birimi: hostapd; durunca ev Wi-Fi'ını kendisi geri açar
+RAPOR=$D/hotspot.log
 
 log() { echo "$*"; logger -t acil-mod "$*"; }
 root() { [ "$(id -u)" = 0 ] || { echo "sudo ile çalıştır: sudo acil-mod $*"; exit 1; }; }
@@ -33,7 +35,12 @@ sebeke() {  # 1 = prizde, 0 = pilde
   echo 1
 }
 modem() { ping -c1 -W2 "$ROUTER" >/dev/null 2>&1; }
-hotspot_acik() { nmcli -t -f NAME con show --active 2>/dev/null | grep -qx "$HS"; }
+hotspot_acik() { systemctl is-active -q "$HS" 2>/dev/null; }
+hotspot_kurulu() { [ -s /etc/acil-hotspot/hostapd.conf ] && [ -f /etc/systemd/system/$HS.service ]; }
+yayinda() { iw dev "$IFACE" info 2>/dev/null | grep -q "type AP" && [ "$(cat "/sys/class/net/$IFACE/operstate" 2>/dev/null)" = up ]; }
+rap() { log "$*"; echo "$(date '+%d.%m %H:%M:%S') $*" >> "$RAPOR"; }
+# SSH kopsa da yarıda kalmasın diye işler ayrı birimde yürür
+ayri() { systemd-run --quiet --collect --unit="acil-is-$(date +%s%N)" /usr/local/bin/acil-mod "$@"; }
 
 ac() {
   root ac
@@ -113,48 +120,70 @@ kapat() {
 
 hotspot() {
   root hotspot
-  command -v nmcli >/dev/null || { log "NetworkManager yok, hotspot açılamaz"; return 1; }
-  nmcli -t -f NAME con show | grep -qx "$HS" || { log "Hotspot kurulmamış: sudo ./acil/kur-acil.sh"; return 1; }
+  hotspot_kurulu || { log "Hotspot kurulmamış: cd /opt/rns-cms && sudo ./acil/kur-acil.sh"; return 1; }
   hotspot_acik && { log "Hotspot zaten açık"; return 0; }
   mkdir -p "$D"
-  nmcli -t -f NAME,DEVICE con show --active | grep ":$IFACE$" | cut -d: -f1 | grep -vx "$HS" > "$D/eski-wifi"
-  echo "Hotspot açılıyor. SSH bağlantın kopabilir."
-  [ -n "${1:-}" ] && echo "$1 sn sonra ev Wi-Fi'ına geri döner."
-  # SSH kopsa da yarıda kalmasın diye ayrı oturumda
-  setsid -f /usr/local/bin/acil-mod _hotspot "${1:-}" >/dev/null 2>&1
+  sn=${1:-}
+  if [ -n "$sn" ]; then
+    case $sn in *[!0-9]*) echo "Saniye yaz: sudo acil-mod hotspot 180"; return 1;; esac
+    [ "$sn" -lt 120 ] && sn=120
+    echo "Hotspot $sn sn açık kalacak, sonra ev Wi-Fi'ına döner. SSH bağlantın kopacak."
+    echo "Döndükten sonra sonucu gör: acil-mod hotspot-rapor"
+  else
+    echo "Hotspot açılıyor. SSH bağlantın kopabilir."
+  fi
+  ayri _hotspot "$sn"
 }
 
 _hotspot() {
-  log "Hotspot açılıyor (ev Wi-Fi adıyla; sunucu $SUNUCU_IP)"
-  if nmcli con up "$HS" >/dev/null 2>&1; then
-    log "Hotspot açık. Telefonlar ve T3 kendiliğinden bağlanır."
-    sleep 40; systemctl restart rnsd; sleep 8; systemctl restart nomadnet afo-grup 2>/dev/null
-  else
-    log "Hotspot açılamadı"
-    E=$(head -1 "$D/eski-wifi" 2>/dev/null); [ -n "$E" ] && nmcli con up "$E" >/dev/null 2>&1
-    return 1
+  sn=${1:-}
+  : > "$RAPOR"
+  rap "Hotspot açılıyor (ev Wi-Fi adıyla; sunucu $SUNUCU_IP)"
+  # Emniyet: bu betik takılsa bile süre dolunca birim durur, ev Wi-Fi'ı geri gelir
+  systemctl stop acil-hotspot-emniyet.timer 2>/dev/null
+  [ -n "$sn" ] && systemd-run --quiet --collect --on-active=$((sn + 60)) --unit=acil-hotspot-emniyet systemctl stop $HS
+  if ! systemctl start $HS; then
+    rap "AÇILAMADI: $(journalctl -u $HS -n 4 --no-pager -o cat | tr '\n' '|')"
+    _don; return 1
   fi
-  if [ -n "${1:-}" ]; then
-    log "$1 sn sonra kapanacak (test)"
-    sleep "$1"; hotspot_kapat
+  n=0; until yayinda; do
+    n=$((n + 1)); [ $n -ge 20 ] && { rap "AÇILAMADI: kart yayına geçmedi"; _don; return 1; }
+    sleep 1
+  done
+  rap "Yayında. DHCP/DNS: $(systemctl is-active acil-hotspot-dns)"
+  sleep 40; systemctl restart rnsd; sleep 8; systemctl restart nomadnet afo-grup 2>/dev/null
+  if [ -n "$sn" ]; then
+    sleep $((sn - 60))
+    rap "Bağlı cihaz: $(iw dev "$IFACE" station dump 2>/dev/null | grep -c '^Station')"
+    rap "T3: $(ping -c2 -W2 "$T3_IP" >/dev/null 2>&1 && echo "bağlandı ($T3_IP)" || echo BAĞLANMADI)"
+    rap "LoRa: $(runuser -l afo -c rnstatus 2>/dev/null | grep -A3 RNodeInterface | awk '/Status/{print $3; exit}')"
+    systemctl stop acil-hotspot-emniyet.timer 2>/dev/null
+    _don
   fi
 }
 
 hotspot_kapat() {
   root hotspot-kapat
   hotspot_acik || return 0
-  nmcli con down "$HS" >/dev/null 2>&1
-  E=$(head -1 "$D/eski-wifi" 2>/dev/null)
-  if [ -n "$E" ]; then nmcli con up "$E" >/dev/null 2>&1; else nmcli dev connect "$IFACE" >/dev/null 2>&1; fi
-  log "Hotspot kapandı, ev Wi-Fi'ına dönüldü"
-  ( sleep 30; systemctl restart rnsd; sleep 8; systemctl restart nomadnet afo-grup 2>/dev/null ) &
+  ayri _don
+}
+
+_don() {   # hotspot'u durdur, ev Wi-Fi'ına dön
+  systemctl stop $HS
+  for deneme in 1 2; do
+    n=0; until modem; do n=$((n + 1)); [ $n -ge 20 ] && break; sleep 2; done
+    modem && break
+    [ $deneme = 1 ] && { rap "Ev Wi-Fi'ı gelmedi, ağ ayarı yeniden uygulanıyor"; netplan apply 2>/dev/null; }
+  done
+  rap "$(modem && echo "Ev Wi-Fi'ına dönüldü" || echo "Modeme ulaşılamıyor (kapalı olabilir)")"
+  sleep 15; systemctl restart rnsd; sleep 8; systemctl restart nomadnet afo-grup 2>/dev/null
 }
 
 durum() {
   echo "Acil mod : $([ -f "$D/aktif" ] && echo "AÇIK ($(cat "$D/aktif"))" || echo kapalı)"
   echo "Güç      : $([ "$(sebeke)" = 1 ] && echo şebeke || echo PİL) · %$(pil)"
   echo "Modem    : $(modem && echo var || echo YOK)"
-  echo "Hotspot  : $(hotspot_acik && echo açık || echo kapalı)"
+  echo "Hotspot  : $(hotspot_acik && echo açık || { hotspot_kurulu && echo "hazır (kapalı)" || echo KURULMAMIŞ; })"
   echo "T3       : $(ping -c1 -W2 "$T3_IP" >/dev/null 2>&1 && echo "erişiliyor ($T3_IP)" || echo yok)"
   for s in rnsd nomadnet afo-grup; do printf "%-9s: %s\n" "$s" "$(systemctl is-active "$s" 2>/dev/null)"; done
   echo "Konteyner: $(docker ps -q 2>/dev/null | wc -l) çalışıyor"
@@ -170,7 +199,8 @@ bekci() {
     if [ "$(sebeke)" = 0 ]; then pilde=$((pilde+1)); prizde=0; else prizde=$((prizde+1)); pilde=0; fi
     if [ -f "$D/aktif" ] && ! hotspot_acik && ! modem; then modemsiz=$((modemsiz+1)); else modemsiz=0; fi
     [ $pilde -eq 4 ] && [ ! -f "$D/aktif" ] && ac otomatik
-    [ $modemsiz -eq 4 ] && [ "$(sebeke)" = 0 ] && hotspot
+    # açılamazsa 5 dk'da bir yeniden dener
+    [ $((modemsiz % 10)) -eq 4 ] && [ "$(sebeke)" = 0 ] && hotspot
     if [ $prizde -eq 10 ] && [ "$(cat "$D/aktif" 2>/dev/null)" = otomatik ]; then
       kapat
       sleep 60
@@ -186,7 +216,9 @@ case "${1:-durum}" in
   durum) durum ;;
   hotspot) hotspot "${2:-}" ;;
   hotspot-kapat) hotspot_kapat ;;
+  hotspot-rapor) cat "$RAPOR" 2>/dev/null || echo "Henüz deneme yok" ;;
   _hotspot) _hotspot "${2:-}" ;;
+  _don) _don ;;
   bekci) mkdir -p "$D"; bekci ;;
-  *) sed -n '2,10p' "$0" ;;
+  *) sed -n '2,11p' "$0" ;;
 esac

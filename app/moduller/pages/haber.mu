@@ -13,6 +13,7 @@ KAYNAK = [
     ("NTV", "https://www.ntv.com.tr/gundem.rss"),
 ]
 HER, TOPLAM = 3, 10
+YUVA = getattr(afo._cms, "YUVA_SAYI", 30)     # pages/hb/NN.mu sayısı
 CACHE = os.path.join(ST, "cache", "haber.json")
 UA = {"User-Agent": "Mozilla/5.0 AfoNode"}
 
@@ -59,6 +60,21 @@ def cek(ad, url):
     return out
 
 
+def yuvala(yeni, eski):
+    """Her habere sabit bir yuva numarası verir; listeden düşenler yuvası gerekene kadar okunabilir kalır."""
+    tut = {x["id"]: x for x in eski if x.get("n")}
+    for x in yeni:
+        if x["id"] in tut:
+            x["n"] = tut.pop(x["id"])["n"]
+    kalan = list(tut.values())                 # en yeni düşen başta
+    dolu = {x["n"] for x in yeni if x.get("n")} | {x["n"] for x in kalan}
+    bos = [n for n in range(1, YUVA + 1) if n not in dolu]
+    for x in yeni:
+        if not x.get("n"):
+            x["n"] = bos.pop(0) if bos else kalan.pop()["n"]
+    return kalan
+
+
 veri = None
 try:
     if time.time() - os.path.getmtime(CACHE) < 600 or not afo.acik("haber"):
@@ -73,7 +89,14 @@ if not isinstance(veri, dict):
         except Exception:
             hata.append(ad)
     lst.sort(key=lambda x: x["z"], reverse=True)
+    try:
+        onceki = json.load(open(CACHE))
+        onceki = onceki.get("l", []) + onceki.get("g", [])
+    except Exception:
+        onceki = []
     veri = {"l": lst[:TOPLAM], "h": hata, "s": time.strftime("%H:%M")}
+    if lst:
+        veri["g"] = yuvala(veri["l"], onceki)
     if not lst:
         try:
             veri = json.load(open(CACHE))
@@ -83,27 +106,35 @@ if not isinstance(veri, dict):
     elif lst:
         try:
             os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-            json.dump(veri, open(CACHE, "w"), ensure_ascii=False)
+            with open(CACHE + ".tmp", "w") as f:
+                json.dump(veri, f, ensure_ascii=False)
+            os.replace(CACHE + ".tmp", CACHE)
         except Exception:
             pass
 
 P = print
 P("#!c=0")
+ic = bool(afo._cms and afo._cms._aktif.get("ic"))     # otomatik yenileme: Columba link alanını iletmez
+try:
+    son = os.path.getmtime(CACHE)
+except OSError:
+    son = 0
 afo.uyari("haber")
 afo.ana("Haberler", "haber")
 if veri.get("eski"):
     P(f"`F{afo.KEHRIBAR}📴 Şu an çekilemedi, son kayıt gösteriliyor`f")
-P(f"`F{afo.SOLUK}🕒 Son başlıklar · {veri['s']}`f")
+P(f"`F{afo.SOLUK}🕒 Son başlıklar · {afo.ne_zaman(son) or veri['s']}`f")
 P("")
 if not veri["l"]:
     P(f"`F{afo.KEHRIBAR}Haberler alınamadı`f")
 for h in veri["l"]:
-    saat = time.strftime("%H:%M", time.localtime(h["z"])) if h["z"] else ""
+    saat = afo.ne_zaman(h["z"])
+    hedef = f":/page/hb/{h['n']:02d}.mu" if ic and h.get("n") else f":/page/oku.mu`h={h['id']}"
     sat = textwrap.wrap(h["b"], afo.W - 3)
     P(f"📰 `!{sat[0]}`!")
     for x in sat[1:]:
         P(f"   `!{x}`!")
-    P(f"   `F{afo.SOLUK}{h['k']} · {saat}`f  `F{afo.YESIL}`[Oku »`:/page/oku.mu`h={h['id']}]`f")
+    P(f"   `F{afo.SOLUK}{h['k']} · {saat}`f  `F{afo.YESIL}`[Oku »`{hedef}]`f")
     P("")
 if veri.get("h") and not veri.get("eski"):
     afo.metin("Alınamayan: " + ", ".join(veri["h"]), c=afo.KEHRIBAR)

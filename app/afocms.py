@@ -13,6 +13,8 @@ ONB = os.path.join(CMS, "onbellek")
 ONIZLE = bool(os.environ.get("AFOCMS_ONIZLE"))
 NODE = "d4cde9e8844ceae524abfd1fe389c69c"
 CANLI_DK = 60            # otomatik yenileme aralığı varsayılanı (dk); panel: canli_dk
+ACIL_SAAT = 24           # acil yayın süresi varsayılanı (saat); 0 = süresiz
+YUVA, YUVA_SAYI = "hb", 30   # pages/hb/01..30.mu: haberler (otomatik yenilemede link alanı iletilmediği için adresle)
 IC = "ic"                # pages/ic/<sayfa>.mu → aynı sayfanın "iç" (yenilenen bölüm) hâli
 _aktif = {"rel": "", "ic": False, "kip": ""}
 NB = "\u00a0"
@@ -159,10 +161,33 @@ def link(yol):
 CIZGI = 28  # Columba micron ayraç çizgisini (-) çizmiyor; ortalı sabit çizgi
 
 
+def acil_bitis(ac):
+    """Yayının bitiş anı (epoch); 0 = süresiz. Süresi kayıtlı olmayan eski yayınlar 24 saat sayılır."""
+    b = ac.get("bitis")
+    if b is None:
+        return int(ac.get("zaman") or 0) + ACIL_SAAT * 3600
+    return int(b)
+
+
+def acil_acik(ac):
+    if not ac or not ac.get("aktif") or not ac.get("metin"):
+        return False
+    b = acil_bitis(ac)
+    return b == 0 or time.time() < b
+
+
+def acil_saat(v):
+    """Formdan gelen süre: saat (0 = süresiz, en çok 30 gün); boş/bozuksa varsayılan."""
+    try:
+        return max(0, min(720, int(str(v).strip())))
+    except Exception:
+        return ACIL_SAAT
+
+
 def onbellek(c):
     """Acil yayın açıkken telefon önbelleğini kısalt: bant her sayfada hemen görünsün/kalksın."""
     ac = ayarlar().get("acil") or {}
-    if ac.get("aktif") and ac.get("her_sayfa", True):
+    if acil_acik(ac) and ac.get("her_sayfa", True):
         return min(int(c), 60)
     return int(c)
 
@@ -260,6 +285,37 @@ def kip_sil(rel, pages=None):
             pass
 
 
+YUVA_SABLON = """#!/usr/bin/env python3
+# afocms-ic (Afo CMS: haber sayfası, elle düzenleme)
+import os, sys
+p = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "oku.mu")
+os.environ["AFO_HABER"] = "{n}"
+os.execv(sys.executable, [sys.executable, p] + sys.argv[1:])
+"""
+
+
+def yuva_kur(pages=None):
+    """pages/hb/01.mu … 30.mu: haber listesindeki yuva numarasını oku.mu'ya iletir."""
+    kok = os.path.join(pages or PAGES, YUVA)
+    os.makedirs(kok, exist_ok=True)
+    for n in range(1, YUVA_SAYI + 1):
+        p = os.path.join(kok, f"{n:02d}.mu")
+        icerik = YUVA_SABLON.format(n=n)
+        if oku_metin(p) != icerik:
+            with open(p + ".tmp", "w", encoding="utf-8") as f:
+                f.write(icerik)
+            os.chmod(p + ".tmp", 0o755)
+            os.replace(p + ".tmp", p)
+
+
+def oku_metin(p):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
 def ic_kur(pages=None):
     """Çalıştırılabilir her .mu için ic/, canli/, duz/ karşılıkları; hedefi kalmayanları siler."""
     pages = pages or PAGES
@@ -288,7 +344,8 @@ def ic_kur(pages=None):
 def canli_haric(rel, a=None):
     a = a or ayarlar()
     y = rel[:-3] if rel.endswith(".mu") else rel
-    return y in {a.get("yonetim_yol", "yonetim"), a.get("defter_yol", "defter"), "paket", "kurulum"}
+    return y in {a.get("yonetim_yol", "yonetim"), a.get("defter_yol", "defter"), "paket", "kurulum", "oku"} \
+        or y.startswith(YUVA + "/")
 
 
 _LINK_RX = re.compile(r"(`\[[^`\]]*`(?:" + NODE + r")?:/page/)([^`\]]+\.mu)\]")
@@ -423,7 +480,7 @@ class Sayfa:
 
     def acil(self, ana=False):
         ac = self.a.get("acil") or {}
-        if not ac.get("aktif") or not ac.get("metin"):
+        if not acil_acik(ac):
             return
         if not ana and not ac.get("her_sayfa", True):
             return
@@ -566,8 +623,12 @@ def internet_durum():
     d = oku(SAGLIK)
     if not isinstance(d, dict):
         return "?"
+    try:
+        z = d.get("z") or os.path.getmtime(SAGLIK)
+    except OSError:
+        z = 0
     vals = [v for k, v in d.items() if k != "z" and isinstance(v, bool)]
-    if not vals:
+    if not vals or time.time() - z > 1200:      # kontrol betiği durmuş → bilinmiyor
         return "?"
     return "ONLINE" if any(vals) else "OFFLINE"
 
@@ -905,6 +966,8 @@ def hizli_yazi(a, baslik, metin):
     with open(p, "w", encoding="utf-8") as f:
         f.write(STUB)
     os.chmod(p, 0o755)
+    for k in KIPLER:
+        ic_yaz(yol + ".mu", PAGES, k)
     return yol
 
 
@@ -1003,6 +1066,8 @@ def yonetim(a):
                     sev = E("var_seviye", "") or E("field_seviye", "") or (st.get("acil") or {}).get("seviye", "acil")
                     st["acil"] = {"aktif": True, "seviye": sev if sev in SEVIYE else "acil", "metin": metin,
                                   "her_sayfa": (st.get("acil") or {}).get("her_sayfa", True), "zaman": int(time.time())}
+                    saat = acil_saat(E("field_acil_saat", ""))
+                    st["acil"]["bitis"] = int(time.time()) + saat * 3600 if saat else 0
                     yaz_json(os.path.join(CMS, "site.json"), st); a = st; s.a = st
                     mesaj = f"`F{v}Acil yayın açıldı.`f"
                 else:
@@ -1052,16 +1117,21 @@ def yonetim(a):
     if mesaj:
         s.p(mesaj); s.p("")
     s.p(f"`F{b}`!🚨 ACİL YAYIN`!`f")
-    s.p(f"Durum: `!{'AÇIK' if ac.get('aktif') else 'kapalı'}`!")
-    if ac.get("aktif"):
+    acik = acil_acik(ac)
+    s.p(f"Durum: `!{'AÇIK' if acik else 'kapalı'}`!")
+    if acik:
+        b_ = acil_bitis(ac)
+        s.p(f"`F{z}" + (f"Bitiş: {time.strftime('%d.%m %H:%M', time.localtime(b_))}" if b_ else "Süresiz") + "`f")
         s.p(f"`F{z}{ac.get('metin', '')[:120]}`f")
     s.p("Metin:")
     s.p(f"`B333`<{s.W - 4}|acil_metin`>`b")
+    s.p(f"Süre, saat (boş = {ACIL_SAAT}, 0 = süresiz):")
+    s.p("`B333`<6|acil_saat`>`b")
     s.p("")
     for k, ad, renk in (("acil", "ACİL", "f66"), ("uyari", "UYARI", "fb4"), ("bilgi", "DUYURU", "6bf")):
-        s.p(f"`F{renk}`[» {ad} olarak yayınla`{ben}`acil_metin|islem=acil|seviye={k}]`f")
+        s.p(f"`F{renk}`[» {ad} olarak yayınla`{ben}`acil_metin|acil_saat|islem=acil|seviye={k}]`f")
         s.p("")
-    if ac.get("aktif"):
+    if acik:
         s.p(f"`F{z}`[» Yayını kaldır`{ben}`islem=acil_kapat]`f")
     s.p("")
     s.p(f"`F{b}`!📝 HIZLI YAZI`!`f")

@@ -76,6 +76,10 @@ else:
         sic = f"{dl['temperature_2m_min'][i]:.0f}/{dl['temperature_2m_max'][i]:.0f}°C"
         P(f"{ik} `!{gun}`!{NB * (6 - len(gun))}`F{afo.YESIL}{sic}`f{NB * max(1, 9 - len(sic))}`F{afo.SOLUK}{ad}`f")
     P("")
-    P(f"`F{afo.SOLUK}🕒 Ölçüm {c.get('time', '')[-5:]}" + (" · eski veri" if eski else "") + "`f")
+    try:
+        olcum = afo.ne_zaman(time.mktime(time.strptime(c["time"], "%Y-%m-%dT%H:%M")))
+    except Exception:
+        olcum = c.get("time", "")[-5:]
+    P(f"`F{afo.SOLUK}🕒 Ölçüm {olcum}" + (" · eski veri" if eski else "") + "`f")
 afo.yenile("hava")
 afo.menu("hava")
