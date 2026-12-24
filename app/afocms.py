@@ -13,7 +13,6 @@ ONB = os.path.join(CMS, "onbellek")
 ONIZLE = bool(os.environ.get("AFOCMS_ONIZLE"))
 NODE = "d4cde9e8844ceae524abfd1fe389c69c"
 CANLI_DK = 60            # otomatik yenileme aralığı varsayılanı (dk); panel: canli_dk
-ACIL_SAAT = 24           # acil yayın süresi varsayılanı (saat); 0 = süresiz
 YUVA, YUVA_SAYI = "hb", 30   # pages/hb/01..30.mu: haberler (otomatik yenilemede link alanı iletilmediği için adresle)
 IC = "ic"                # pages/ic/<sayfa>.mu → aynı sayfanın "iç" (yenilenen bölüm) hâli
 _aktif = {"rel": "", "ic": False, "kip": ""}
@@ -162,11 +161,8 @@ CIZGI = 28  # Columba micron ayraç çizgisini (-) çizmiyor; ortalı sabit çiz
 
 
 def acil_bitis(ac):
-    """Yayının bitiş anı (epoch); 0 = süresiz. Süresi kayıtlı olmayan eski yayınlar 24 saat sayılır."""
-    b = ac.get("bitis")
-    if b is None:
-        return int(ac.get("zaman") or 0) + ACIL_SAAT * 3600
-    return int(b)
+    """Yayının bitiş anı (epoch); 0 = süresiz (varsayılan: elle kaldırılana kadar kalır)."""
+    return int(ac.get("bitis") or 0)
 
 
 def acil_acik(ac):
@@ -177,17 +173,18 @@ def acil_acik(ac):
 
 
 def acil_saat(v):
-    """Formdan gelen süre: saat (0 = süresiz, en çok 30 gün); boş/bozuksa varsayılan."""
+    """Formdan gelen süre: saat (en çok 30 gün); boş, 0 ya da bozuksa süresiz."""
     try:
         return max(0, min(720, int(str(v).strip())))
     except Exception:
-        return ACIL_SAAT
+        return 0
 
 
 def onbellek(c):
-    """Acil yayın açıkken telefon önbelleğini kısalt: bant her sayfada hemen görünsün/kalksın."""
+    """Acil yayının ilk 24 saatinde telefon önbelleğini kısalt: bant her sayfada hemen görünsün.
+    Sonra normale döner (süresiz yayın LoRa'yı boşuna meşgul etmesin)."""
     ac = ayarlar().get("acil") or {}
-    if acil_acik(ac) and ac.get("her_sayfa", True):
+    if acil_acik(ac) and ac.get("her_sayfa", True) and time.time() - (ac.get("zaman") or 0) < 86400:
         return min(int(c), 60)
     return int(c)
 
@@ -1125,7 +1122,7 @@ def yonetim(a):
         s.p(f"`F{z}{ac.get('metin', '')[:120]}`f")
     s.p("Metin:")
     s.p(f"`B333`<{s.W - 4}|acil_metin`>`b")
-    s.p(f"Süre, saat (boş = {ACIL_SAAT}, 0 = süresiz):")
+    s.p("Kaç saat kalsın (boş = süresiz):")
     s.p("`B333`<6|acil_saat`>`b")
     s.p("")
     for k, ad, renk in (("acil", "ACİL", "f66"), ("uyari", "UYARI", "fb4"), ("bilgi", "DUYURU", "6bf")):

@@ -525,7 +525,7 @@ function acilSekme() {
     <div style="font-family:var(--mono);margin-bottom:8px">Durum: <b style="color:${acik ? "var(--kirmizi)" : "var(--soluk)"}">${acik ? "YAYINDA" : "kapalı"}</b>${acik && ac.zaman ? " · " + new Date(ac.zaman * 1000).toLocaleString("tr-TR") + (D.acil_bitis ? " → " + new Date(D.acil_bitis * 1000).toLocaleString("tr-TR") : " · süresiz") : ""}</div>
     <label>Seviye</label><select id="cS"><option value="bilgi">Duyuru (mavi)</option><option value="uyari">Uyarı (turuncu)</option><option value="acil">ACİL (kırmızı)</option></select>
     <label>Metin</label><textarea id="cM" rows="5" maxlength="1000" placeholder="ör. Elektrik kesintisi bekleniyor. Toplanma alanı: …">${esc(ac.metin)}</textarea>
-    <label>Ne kadar kalsın</label><select id="cZ"><option value="6">6 saat</option><option value="24" selected>1 gün</option><option value="72">3 gün</option><option value="168">1 hafta</option><option value="0">Süresiz (elle kaldırılana kadar)</option></select>
+    <label>Ne kadar kalsın</label><select id="cZ"><option value="0" selected>Ben kaldırana kadar</option><option value="6">6 saat</option><option value="24">1 gün</option><option value="72">3 gün</option><option value="168">1 hafta</option></select>
     <div class="secenek"><input type="checkbox" id="cH" ${ac.her_sayfa !== false ? "checked" : ""}><span>Her sayfanın tepesinde göster (yoksa yalnız ana sayfa)</span></div>
     <div class="satir" style="margin-top:14px"><button class="ana" id="cY">${acik ? "Güncelle" : "Yayınla"}</button>${acik ? '<button class="tehlike" id="cK">Yayını kaldır</button>' : ""}</div>
     <div class="ipucu">Ana sayfa önbelleğe alınmadığı için açan herkes hemen görür. Diğer sayfalar telefondaki önbellek süresi dolunca görünür.</div>
