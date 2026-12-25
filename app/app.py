@@ -937,7 +937,7 @@ _defter_ip = {}
 def html(h, kod=200):
     return Response(h, status=kod, mimetype="text/html", headers={
         "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
+        "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
 
 
 @app.route("/", methods=["GET", "POST"], defaults={"yol": "index"})

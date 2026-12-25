@@ -21,6 +21,9 @@ summary{cursor:pointer;font-weight:600}details{margin:0}summary{color:var(--yazi
 .yangin{display:grid;gap:16px}@media(min-width:560px){.yangin{grid-template-columns:260px 1fr;align-items:start}}
 svg{width:100%;max-width:300px;margin:auto;display:block}svg text{fill:var(--soluk);font:9px ui-monospace,monospace;text-anchor:middle}
 svg .halka{fill:none;stroke:var(--soluk);opacity:.45}svg .yer{fill:var(--soluk)}svg .ates{fill:var(--red);stroke:var(--zemin);stroke-width:2}svg .biz{fill:var(--link)}svg .bt{fill:var(--yazi);font-weight:600}
+svg .k{fill:var(--b);font-weight:700;font-size:12px}svg .bak{fill:var(--yazi);display:none}svg.acik .bak{display:block}
+#pusula{display:block;margin:10px auto 0;padding:8px 14px;background:none;color:var(--link);border:1px solid var(--soluk);font-weight:400}#pusula[hidden]{display:none}#pusula-not{text-align:center}
+.ok{display:inline-block;margin-left:.7em;color:var(--red);font-size:1.25em;line-height:1}.ok[hidden]{display:none}
 .kaynak{margin:26px 0 0;color:var(--soluk);font-size:.87rem}
 """
 
@@ -60,21 +63,29 @@ def hava(d):
     return eski(d, "mgm") + "".join(out) + komsu
 
 
+def aci(a, b):
+    """Karahallı'dan noktaya yön: kuzeyden saat yönünde derece."""
+    return round(math.degrees(math.atan2((b - U.LON) * math.cos(math.radians(U.LAT)), a - U.LAT)) % 360)
+
+
 def harita(l):
-    """Karahallı merkezli, 50 km yarıçaplı kroki."""
+    """Karahallı merkezli, 50 km yarıçaplı kroki. #don grubunu telefonun pusulası çevirir (static/pusula.js)."""
     R = 128
     xy = lambda a, b: (150 + (b - U.LON) * 111.32 * math.cos(math.radians(U.LAT)) * R / U.KM, 150 - (a - U.LAT) * 110.9 * R / U.KM)
-    s = ['<svg viewBox="14 6 272 278" role="img" aria-label="Karahallı çevresinde 50 km içindeki sıcak noktalar">']
-    s += [f'<circle class="halka" cx="150" cy="150" r="{R * k / 50:.0f}"/><text x="150" y="{150 - R * k / 50 - 3:.0f}">{k} km</text>' for k in (25, 50)]
+    yaz = lambda x, y, t, dy=-5, c="": f'<text{c} data-x="{x:.1f}" data-y="{y:.1f}" x="{x:.1f}" y="{y + dy:.1f}">{t}</text>'
+    s = ['<svg id="kroki" viewBox="4 0 292 296" role="img" aria-label="Karahallı çevresinde 50 km içindeki sıcak noktalar">',
+         '<path class="bak" d="M150 3l7 13h-14z"/>']
+    s += [f'<circle class="halka" cx="150" cy="150" r="{R * k / 50:.0f}"/><text x="150" y="{150 + R * k / 50 + 11:.0f}">{k} km</text>' for k in (25, 50)]
+    s.append('<g id="don">' + yaz(150, 26, "K", 3, ' class="k"'))
     for ad in ("Uşak", "Banaz", "Sivaslı", "Ulubey", "Çivril", "Çal", "Güney"):
         x, y = xy(*U.YER[ad])
-        s.append(f'<circle class="yer" cx="{x:.1f}" cy="{y:.1f}" r="2"/><text x="{x:.1f}" y="{y - 5:.1f}">{ad}</text>')
-    s.append('<circle class="biz" cx="150" cy="150" r="4"/><text class="bt" x="150" y="166">Karahallı</text>')
+        s.append(f'<circle class="yer" cx="{x:.1f}" cy="{y:.1f}" r="2"/>' + yaz(x, y, ad))
     for f in l:
         if "a" in f:
             x, y = xy(f["a"], f["b"])
             s.append(f'<circle class="ates" cx="{x:.1f}" cy="{y:.1f}" r="6"/>')
-    return "".join(s) + "</svg>"
+    s.append('</g><circle class="biz" cx="150" cy="150" r="4"/><text class="bt" x="150" y="166">Karahallı</text></svg>')
+    return "".join(s)
 
 
 def yangin(d):
@@ -88,9 +99,11 @@ def yangin(d):
     for x in l:
         yer = f"{x['yer']} yakını" if x["ykm"] <= 6 else f"en yakın yer {x['yer']}, {x['ykm']} km"
         h = f' · <a href="https://www.openstreetmap.org/?mlat={x["a"]}&amp;mlon={x["b"]}#map=13/{x["a"]}/{x["b"]}" rel="noopener noreferrer">Haritada aç</a>' if "a" in x else ""
-        li.append(f'<li><b>{x["km"]} km {e(x["yon"])}</b><small>{e(yer)} · {an(x["z"])}{h}</small></li>')
-    return (eski(d, "ates") + f'<div class="yangin">{harita(l)}<ul>{"".join(li)}</ul></div>'
-            '<p class="not">Uydunun gördüğü sıcak noktalardır. Anız ateşi ya da fabrika bacası da olabilir. Yangın görürsen 112’yi ara.</p>')
+        ok = f'<span class="ok" data-aci="{aci(x["a"], x["b"])}" aria-hidden="true" hidden>↑</span>' if "a" in x else ""
+        li.append(f'<li><b>{x["km"]} km {e(x["yon"])}{ok}</b><small>{e(yer)} · {an(x["z"])}{h}</small></li>')
+    return (eski(d, "ates") + f'<div class="yangin"><div>{harita(l)}<button type="button" id="pusula" hidden></button>'
+            f'<p class="not" id="pusula-not" hidden>Yukarısı baktığın yön, oklar yangına doğru. Karahallı’dayken doğrudur.</p></div><ul>{"".join(li)}</ul></div>'
+            '<p class="not">Uydunun gördüğü sıcak noktalardır. Anız ateşi ya da fabrika bacası da olabilir. Yangın görürsen 112’yi ara.</p><script src="/static/pusula.js" defer></script>')
 
 
 def duyuru(d, ad, bos):
