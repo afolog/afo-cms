@@ -1,6 +1,6 @@
 """İngilizce → Türkçe çeviri, internetsiz çalışır. Model bir kez iner (/ceviri), sonra hep yereldedir.
 Ayrı süreçte koşar: iş bitince bellek geri verilir.   echo '["Hello."]' | python ceviri.py"""
-import json, os, re, shutil, subprocess, sys, time, urllib.request, zipfile
+import json, os, re, shutil, subprocess, sys, time, unicodedata, urllib.request, zipfile
 
 KOK = os.environ.get("CEVIRI_KOK", "/ceviri")
 BUYUK = "https://object.pouta.csc.fi/Tatoeba-MT-models/eng-tur/opusTCv20210807+bt_transformer-big_2022-02-25.zip"
@@ -100,18 +100,33 @@ def cumleler(t):
     return [c.replace("\u2024", ".") for c in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9“\"(])", t) if c.strip()]
 
 
+def sade(t):
+    """Modelin tanımadığı harfleri (ô, é…) sadeleştirir; yoksa çeviride 'Ctete d'Ivoire' gibi bozuluyor."""
+    t = re.sub(r"C[ôo]te d['’]Ivoire", "Ivory Coast", t).replace("Türkiye", "Turkey").replace("’", "'")
+    return "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
+
+
+EK = {"ya": "ye", "yı": "yü", "yu": "yü", "nun": "nün", "nın": "nün", "da": "de", "dan": "den", "ta": "de", "tan": "den",
+      "a": "ye", "ı": "yü", "un": "nün", "ın": "nün", "nda": "nde", "la": "yle", "yla": "yle"}
+
+
+def turkce(t):
+    """WHO → DSÖ, ekleriyle: WHO'ya → DSÖ'ye."""
+    return re.sub(r"\bWHO\b(?:'(\w+))?", lambda m: "DSÖ" + (f"'{EK.get(m.group(1), m.group(1))}" if m.group(1) else ""), t)
+
+
 def cevir(metinler, d):
     import ctranslate2, sentencepiece
     kay, hed = (sentencepiece.SentencePieceProcessor(model_file=os.path.join(d, x + ".spm")) for x in ("source", "target"))
     tr = ctranslate2.Translator(d, device="cpu", compute_type="int8", intra_threads=4)
-    parca = [cumleler(m) for m in metinler]
+    parca = [cumleler(m) for m in map(sade, metinler)]
     duz = [kay.encode(c, out_type=str)[:400] for p in parca for c in p]
     son = [hed.decode(r.hypotheses[0]).replace("▁", " ").strip()
            for r in tr.translate_batch(duz, beam_size=4, max_batch_size=8, max_decoding_length=400,
                                        no_repeat_ngram_size=5, replace_unknowns=True)] if duz else []
     out = []
     for p in parca:
-        out.append(" ".join(son[:len(p)]))
+        out.append(turkce(" ".join(son[:len(p)])))
         son = son[len(p):]
     return out
 

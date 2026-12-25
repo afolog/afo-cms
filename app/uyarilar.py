@@ -35,7 +35,9 @@ SEC = re.compile(r"salgın|hastalı|virüs|virus|grip|influenza|covid|koronavir|
                  r"uyarı|toplatıl|geri çek", re.I)
 SURE = {"mgm": 900, "ates": 1800, "yerel": 3600, "saglik": 7200, "dso": 7200}
 HATA_SURE = 600
+SURUM = "2"                 # çeviri kuralı değişince artır: eldekiler yeniden çevrilir
 KILIT = threading.Lock()
+ACILIS = F + ".acilis"
 
 
 def al(url, **bas):
@@ -167,20 +169,22 @@ def tarih(t):
 
 
 class Oku(HTMLParser):
-    """Sayfayı ('l', adres, yazı, title) ve ('t', yazı) akışına çevirir."""
+    """Sayfayı ('l', adres, yazı, title, baş, son) ve ('t', yazı, sıra) akışına çevirir."""
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.akis, self.a, self.sus = [], None, 0
+        self.akis, self.a, self.sus, self.n = [], None, 0, 0      # n: kaçıncı etiketteyiz
 
     def handle_starttag(self, t, at):
+        self.n += 1
         if t in ("script", "style", "noscript"):
             self.sus += 1
         elif t == "a":
             self.bitir()
             d = dict(at)
-            self.a = [d.get("href") or "", [], d.get("title") or ""]
+            self.a = [d.get("href") or "", [], d.get("title") or "", self.n]
 
     def handle_endtag(self, t):
+        self.n += 1
         if t in ("script", "style", "noscript"):
             self.sus = max(0, self.sus - 1)
         elif t == "a":
@@ -188,7 +192,7 @@ class Oku(HTMLParser):
 
     def bitir(self):
         if self.a:
-            self.akis.append(("l", self.a[0], " ".join(" ".join(self.a[1]).split()), self.a[2]))
+            self.akis.append(("l", self.a[0], " ".join(" ".join(self.a[1]).split()), self.a[2], self.a[3], self.n))
         self.a = None
 
     def handle_data(self, x):
@@ -197,19 +201,20 @@ class Oku(HTMLParser):
         if self.a:
             self.a[1].append(x)
         else:
-            self.akis.append(("t", x.strip()))
+            self.akis.append(("t", x.strip(), self.n))
 
 
 def duyuru_ayikla(sayfa, url):
-    """Siteye özel kalıp yok: aynı sitedeki, yakınında tarih olan uzun yazılı linkler duyurudur."""
+    """Siteye özel kalıp yok: aynı sitedeki, yakınında tarih olan uzun yazılı linkler duyurudur.
+    Tarih başlığın önünde de arkasında da olabilir; aradaki etiket sayısı az olan taraf aynı karttır."""
     o = Oku()
     o.feed(sayfa)
     o.close()
     ev = urllib.parse.urlsplit(url).netloc.removeprefix("www.")
-    aday, ara = [], ""
+    aday, ara = [], []                      # ara: iki aday arasındaki (sıra, yazı) parçaları
     for x in o.akis:
         if x[0] == "t":
-            ara += " " + x[1]
+            ara.append((x[2], x[1]))
             continue
         u = urllib.parse.urljoin(url, x[1])
         b = TARIH.sub("", x[2]).strip(" -–|·")
@@ -217,22 +222,43 @@ def duyuru_ayikla(sayfa, url):
             b = x[3].strip()
         yol = urllib.parse.urlsplit(u)
         if ev not in yol.netloc or len(b) < 15 or yol.path.count("-") < 2:
-            ara += " " + x[2]
+            ara.append((x[4], x[2]))
             continue
-        aday.append({"b": " ".join(b.replace("`", "'").split())[:200], "u": u, "ic": tarih(x[2]), "once": ara[-160:], "sonra": ""})
+        aday.append({"b": " ".join(b.replace("`", "'").split())[:200], "u": u, "ic": tarih(x[2]), "bas": x[4], "son": x[5],
+                     "once": ara, "sonra": []})
         if len(aday) > 1:
-            aday[-2]["sonra"] = ara[:160]
-        ara = ""
+            aday[-2]["sonra"] = ara
+        ara = []
     if aday:
-        aday[-1]["sonra"] = ara[:160]
-    ilk = next((a for a in aday if tarih(a["once"]) or tarih(a["sonra"])), None)
-    once = bool(ilk and tarih(ilk["once"]))         # tarih başlıktan önce mi yazılıyor
+        aday[-1]["sonra"] = ara
+    for a in aday:
+        a["o"], a["s"] = yakin_tarih(a["once"], a["bas"], True), yakin_tarih(a["sonra"], a["son"], False)
+    orta = lambda l: sorted(l)[len(l) // 2] if l else 999
+    # ilk adayın önündeki tarih sayfa başlığındaki bugünün tarihi olabilir: birden çok aday varsa sayılmaz
+    once = orta([a["o"][1] for a in aday[len(aday) > 1:] if a["o"]]) < orta([a["s"][1] for a in aday if a["s"]])
     out = {}
     for a in aday:
-        z = a["ic"] or tarih(a["once" if once else "sonra"])
+        y = a["o"] if once else a["s"]
+        z = a["ic"] or (y[0] if y and y[1] <= 25 else 0)
         if z and a["b"].lower() not in out:
             out[a["b"].lower()] = {"b": a["b"], "z": z, "u": a["u"]}
     return list(out.values())
+
+
+def yakin_tarih(parca, yer, once):
+    """(zaman, arada kaç etiket var): linke en yakın tarih."""
+    t, bas = "", []
+    for n, x in parca:
+        bas.append((len(t), n))
+        t += x + " "
+    m = list(TARIH.finditer(t))
+    if not m:
+        return None
+    m = m[-1] if once else m[0]
+    k = m.end() - 1 if once else m.start()
+    n = [n for i, n in bas if i <= k][-1]
+    z = tarih(m.group())
+    return (z, abs(yer - n)) if z else None
 
 
 def siteler(liste, uygun, gun):
@@ -284,7 +310,7 @@ HASTALIK = [(re.compile(a, re.I), b) for a, b in [
 
 def ulke(s):
     s = " ".join(s.lower().replace("’", "'").split()).strip(" .")
-    s = s.removeprefix("the ")
+    s = re.sub(r"^(the )?(who )?(the )?(federal )?", "", s)
     if s in ULKE:
         return ULKE[s]
     p = [x for x in re.split(r",\s*and\s+|,\s*|\s+and\s+|\s*&\s*", s) if x]
@@ -294,7 +320,7 @@ def ulke(s):
 
 def dso_baslik(t):
     """'Nipah virus infection-India' → ('Nipah virüsü', 'Hindistan'). Sözlükte yoksa None (çeviriye gider)."""
-    t = " ".join(html.unescape(t).split())
+    t = " ".join(re.sub("[\u200b-\u200f\u00ad\ufeff]", "", re.sub("[\u2010-\u2015\u2212]", "-", html.unescape(t))).split())
     for m in reversed(list(re.finditer(r"\s*[-–—]\s*", t))):
         u = ulke(t[m.end():])
         if u:
@@ -317,7 +343,7 @@ def dso(eski):
         t = (v.get("OverrideTitle") if v.get("UseOverrideTitle") else "") or v.get("Title") or ""
         oz = max((duz(v.get("Summary")), duz(v.get("Overview"))), key=lambda s: min(len(s), 300))
         oz = kisalt(oz, 1000) if len(oz) > 20 else ""
-        im = hashlib.md5((t + oz).encode()).hexdigest()[:10]
+        im = hashlib.md5((SURUM + t + oz).encode()).hexdigest()[:10]
         no = v.get("DonId") or im
         o = onceki.get(no)
         if o and o.get("im") == im and o.get("tr"):
@@ -367,6 +393,7 @@ def topla(adlar=None, simdi=False):
         except Exception as h:
             print("uyarılar:", ad, repr(h)[:200], file=sys.stderr, flush=True)
             y, tamam = {"l": e.get("l", []), "z": e.get("z", 0), "h": repr(h)[:120]}, False
+        y["t"] = time.time()
         y["sonra"] = time.time() + (SURE[ad] if tamam else HATA_SURE)
         with KILIT:
             d = oku()
@@ -378,9 +405,11 @@ def topla(adlar=None, simdi=False):
 
 
 def baslat():
+    os.makedirs(os.path.dirname(F), exist_ok=True)
+    open(ACILIS, "w").close()
+
     def dongu(adlar):
-        if "dso" not in adlar:          # panel yeni sürümle açıldıysa süzgeç değişikliği hemen görünsün
-            topla(adlar, simdi=True)
+        topla(adlar, simdi=True)        # panel yeni sürümle açıldıysa süzgeç ve çeviri değişikliği hemen görünsün
         while True:
             try:
                 topla(adlar)
@@ -410,16 +439,23 @@ def rapor():
             print(f"-- {ad}: {len(l)} duyuru okundu")
             for x in l[:5]:
                 print("     ", s(x["z"])[:5], x["b"][:90])
-            if not l:
-                m = TARIH.search(t, max(0, t.find("<body")))
-                print("      ham:", " ".join(t[max(0, m.start() - 700):m.end() + 500].split()) if m else "tarih yok")
+            if "ham" in sys.argv and (ad, url) in YEREL:
+                g = re.sub(r"<(script|style|svg)\b.*?</\1>|<!--.*?-->", "", t[max(0, t.find("<body")):], flags=re.S | re.I)
+                g = re.sub(r'\s(class|style|target|rel|data-[\w-]+|id|alt|src)="[^"]*"', "", " ".join(g.split()))
+                y = [m.start() for m in TARIH.finditer(g)]
+                k = g.lower().find("hıfzıssıhha") if "Hıfzıssıhha" in g else (y[len(y) // 2] if y else len(g) // 2)
+                print(f"      ham ({len(g)} harf, {len(y)} tarih):", g[max(0, k - 900):k + 900])
         except Exception as h:
             print(f"-- {ad}: {h!r}")
 
 
 if __name__ == "__main__":
     son = time.time() + 1200            # toplama işini panel yapar; burada ilk tur bitene kadar beklenir
-    while time.time() < son and len(oku()) < len(IS):
-        print("bekleniyor:", ", ".join(x for x in IS if x not in oku()), flush=True)
-        time.sleep(20)
+    while time.time() < son:
+        d, z = oku(), os.path.getmtime(ACILIS)
+        eksik = [x for x in IS if (d.get(x) or {}).get("t", 0) < z]
+        if not eksik:
+            break
+        print("bekleniyor:", ", ".join(eksik), flush=True)
+        time.sleep(15)
     rapor()
