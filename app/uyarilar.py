@@ -28,7 +28,8 @@ YEREL = [("Karahallı Kaymakamlığı", "https://www.karahalli.gov.tr/duyurular"
 SAGLIK = [("Halk Sağlığı", "https://hsgm.saglik.gov.tr"), ("Sağlık Bakanlığı", "https://www.saglik.gov.tr")]
 ELE = re.compile(r"ihale|satın al|alımı|alım ilan|personel|atama|kura|sınav|mülakat|sözleşmeli|münhal|kadro|sicil|tayin|"
                  r"teklif|zeyilname|mali tablo|faaliyet raporu|bilgi güvenliği|kiralama|kiraya|satış|tebrik|staj|başvuru sonuç|"
-                 r"hizmet standart|kamu hizmet|stratejik plan|performans prog|ziyaret|bir araya geldi|işçi", re.I)
+                 r"hizmet standart|kamu hizmet|stratejik plan|performans prog|ziyaret|bir araya geldi|işçi|"
+                 r"\bçed\b|parsel|imar plan|ıpard|ipard|çağrı ilan|başvuru çağrı|heyeti|temsilci seçim|hibe", re.I)
 SEC = re.compile(r"salgın|hastalı|virüs|virus|grip|influenza|covid|koronavir|kızamık|kuduz|kene|kırım|aşı|bulaş|zehirlen|sıcak hava|"
                  r"soğuk hava|hantavir|sıtma|kolera|tifo|menenjit|mpox|çiçeği|botulizm|vibrio|su kalite|halk sağlığı uyarı|"
                  r"uyarı|toplatıl|geri çek", re.I)
@@ -378,6 +379,8 @@ def topla(adlar=None, simdi=False):
 
 def baslat():
     def dongu(adlar):
+        if "dso" not in adlar:          # panel yeni sürümle açıldıysa süzgeç değişikliği hemen görünsün
+            topla(adlar, simdi=True)
         while True:
             try:
                 topla(adlar)
