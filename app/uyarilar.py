@@ -35,7 +35,7 @@ SEC = re.compile(r"salgın|hastalı|virüs|virus|grip|influenza|covid|koronavir|
                  r"uyarı|toplatıl|geri çek", re.I)
 SURE = {"mgm": 900, "ates": 1800, "yerel": 3600, "saglik": 7200, "dso": 7200}
 HATA_SURE = 600
-SURUM = "2"                 # çeviri kuralı değişince artır: eldekiler yeniden çevrilir
+SURUM = "3"                 # çeviri kuralı değişince artır: eldekiler yeniden çevrilir
 KILIT = threading.Lock()
 ACILIS = F + ".acilis"
 
@@ -330,7 +330,12 @@ def dso_baslik(t):
         h, u, h_tr = t, "", None
     for rx, tr in HASTALIK:
         m = rx.match(h)
-        if m and len(h) - m.end() < 12:
+        if not m:
+            continue
+        kalan = re.sub(r"^\W*(in )?|\W+$", "", h[m.end():], flags=re.I)
+        if kalan and not u and ulke(kalan):         # "Mpox clade Ia in Germany"
+            u, kalan = ulke(kalan), ""
+        if len(kalan) < 4:
             h_tr = m.expand(tr) if isinstance(tr, str) else tr(m)
             break
     return h, h_tr, u
@@ -409,7 +414,10 @@ def baslat():
     open(ACILIS, "w").close()
 
     def dongu(adlar):
-        topla(adlar, simdi=True)        # panel yeni sürümle açıldıysa süzgeç ve çeviri değişikliği hemen görünsün
+        try:                            # panel yeni sürümle açıldıysa süzgeç ve çeviri değişikliği hemen görünsün
+            topla(adlar, simdi=True)
+        except Exception as e:
+            print("uyarılar:", repr(e)[:200], flush=True)
         while True:
             try:
                 topla(adlar)
@@ -430,7 +438,7 @@ def rapor():
         for x in e.get("l", []):
             print("  ", {"mgm": lambda: f"{x['s']} {x['h']} {s(x['b'])}→{s(x['e'])} {x['ilce']}",
                          "ates": lambda: f"{x['km']} km {x['yon']} {x['yer']} {s(x['z'])} n={x['n']} g={x['g']}",
-                         "dso": lambda: f"{s(x['z'])} {x['h']} · {x['u']} | çeviri={x['tr']} | {x['m'][:160]}"}
+                         "dso": lambda: f"{s(x['z'])} {x['h']} · {x['u']} | {x['o']} | çeviri={x['tr']} | {x['m'][:160]}"}
                   .get(ad, lambda: f"{s(x['z'])} [{x['k']}] {x['b']}")())
     for ad, url in YEREL + SAGLIK:                 # süzgeçten önce sitede ne görülüyor
         try:
@@ -439,12 +447,6 @@ def rapor():
             print(f"-- {ad}: {len(l)} duyuru okundu")
             for x in l[:5]:
                 print("     ", s(x["z"])[:5], x["b"][:90])
-            if "ham" in sys.argv and (ad, url) in YEREL:
-                g = re.sub(r"<(script|style|svg)\b.*?</\1>|<!--.*?-->", "", t[max(0, t.find("<body")):], flags=re.S | re.I)
-                g = re.sub(r'\s(class|style|target|rel|data-[\w-]+|id|alt|src)="[^"]*"', "", " ".join(g.split()))
-                y = [m.start() for m in TARIH.finditer(g)]
-                k = g.lower().find("hıfzıssıhha") if "Hıfzıssıhha" in g else (y[len(y) // 2] if y else len(g) // 2)
-                print(f"      ham ({len(g)} harf, {len(y)} tarih):", g[max(0, k - 900):k + 900])
         except Exception as h:
             print(f"-- {ad}: {h!r}")
 
@@ -452,10 +454,18 @@ def rapor():
 if __name__ == "__main__":
     son = time.time() + 1200            # toplama işini panel yapar; burada ilk tur bitene kadar beklenir
     while time.time() < son:
-        d, z = oku(), os.path.getmtime(ACILIS)
+        d, z = oku(), os.path.getmtime(ACILIS) if os.path.exists(ACILIS) else time.time()
         eksik = [x for x in IS if (d.get(x) or {}).get("t", 0) < z]
         if not eksik:
             break
         print("bekleniyor:", ", ".join(eksik), flush=True)
         time.sleep(15)
     rapor()
+    if "ham" in sys.argv:               # site ayıklanamıyorsa: menüden sonra sayfada ne var
+        for url in (YEREL[0][1], YEREL[0][1].replace("duyurular", "haberler")):
+            o = Oku()
+            o.feed(al(url).decode("utf-8", "replace"))
+            o.close()
+            son = max([i for i, x in enumerate(o.akis) if x[0] == "l" and x[1].rstrip("/").endswith("/iletisim")][:2] or [0])
+            print("##", url, len(o.akis), "parça")
+            print(" | ".join(x[1] if x[0] == "t" else f"[{x[2] or x[3]}]({x[1]})" for x in o.akis[son + 1:])[:2500])
