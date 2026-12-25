@@ -847,6 +847,13 @@ NOT_INDIR = {
 }
 
 
+@app.get("/uyari")
+def uyari_sayfa():
+    """Uyarılar sayfasının web hâli (girişsiz, node'daki sayfayla aynı veri)."""
+    import uyari_web
+    return Response(uyari_web.sayfa(uyarilar.oku()), mimetype="text/html", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/indir")
 def indir_sayfa():
     """Herkese açık indirme sayfası (yerel ağ / misafir Wi-Fi) + Linux kurulum rehberi."""

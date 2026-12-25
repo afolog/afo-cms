@@ -126,7 +126,7 @@ def ates_ayikla(metinler):
     for k in kume:
         u, yer = min((km(k["a"], k["b"], *YER[y]), y) for y in YER)
         out.append({"km": round(km(k["a"], k["b"])), "yon": yon(k["a"], k["b"]), "yer": yer, "ykm": round(u),
-                    "z": k["z"], "n": k["n"], "g": round(k["g"])})
+                    "z": k["z"], "n": k["n"], "g": round(k["g"]), "a": round(k["a"], 4), "b": round(k["b"], 4)})
     return sorted(out, key=lambda x: x["km"])
 
 

@@ -6,7 +6,7 @@ Bir NomadNet node'unun sayfalarını tarayıcıdan yönetmek için küçük bir 
 - Dosya adı ve klasör senin; ad değişince eski adrese "taşındı" sayfası kalır
 - Micron araç çubuğu, canlı önizleme (micron-parser-js), Markdown → micron çevirici
 - Sürüm geçmişi (son 20), silinenler `cms/yedek`'e gider
-- Uyarılar: MGM hava uyarısı, uydudan yakındaki yangın (NASA FIRMS), kaymakamlık/valilik ve sağlık duyuruları, DSÖ salgın bildirimleri (yerelde Türkçeye çevrilir). Rapor: `docker exec rns-cms python uyarilar.py`
+- Uyarılar: MGM hava uyarısı, uydudan yakındaki yangın (NASA FIRMS), kaymakamlık/valilik ve sağlık duyuruları, DSÖ salgın bildirimleri (yerelde Türkçeye çevrilir). Web hâli: `/uyari`. Rapor: `docker exec rns-cms python uyarilar.py`
 - Ana sayfa: SYS durum satırları, son yazılar, düzenlenebilir menü
 - Acil durum bandı (duyuru / uyarı / acil), tek tıkla yayın
 - Ziyaretçi defteri (eski `defter.json` ile uyumlu) ve moderasyon
