@@ -14,6 +14,7 @@ ONIZLE = bool(os.environ.get("AFOCMS_ONIZLE"))
 NODE = "d4cde9e8844ceae524abfd1fe389c69c"
 CANLI_DK = 60            # otomatik yenileme aralığı varsayılanı (dk); panel: canli_dk
 YUVA, YUVA_SAYI = "hb", 30   # pages/hb/01..30.mu: haberler (otomatik yenilemede link alanı iletilmediği için adresle)
+UYUVA, UYUVA_SAYI = "us", 20  # pages/us/01..20.mu: Uyarılar sayfasındaki salgın bildirimleri
 IC = "ic"                # pages/ic/<sayfa>.mu → aynı sayfanın "iç" (yenilenen bölüm) hâli
 _aktif = {"rel": "", "ic": False, "kip": ""}
 NB = "\u00a0"
@@ -218,7 +219,7 @@ def baslik_satirlari(t, sol, sag="", alt=""):
 
 IKONLAR = {"yazilar": "📝", "hava": "🌤️", "piyasa": "💱", "deprem": "🌍", "haber": "📰", "defter": "✍️",
            "sinyal": "📶", "ag": "📻", "lora": "📻", "hakkinda": "ℹ️", "yonetim": "🔐", "acil": "🚨",
-           "ilce": "🏞️", "harita": "🗺️", "paket": "📦", "oku": "📖", "kurulum": "🐧"}
+           "ilce": "🏞️", "harita": "🗺️", "paket": "📦", "oku": "📖", "kurulum": "🐧", "uyari": "⚠️"}
 
 
 def ikon(m):
@@ -286,23 +287,24 @@ YUVA_SABLON = """#!/usr/bin/env python3
 # afocms-ic (Afo CMS: haber sayfası, elle düzenleme)
 import os, sys
 p = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "oku.mu")
-os.environ["AFO_HABER"] = "{n}"
+os.environ["{env}"] = "{n}"
 os.execv(sys.executable, [sys.executable, p] + sys.argv[1:])
 """
 
 
 def yuva_kur(pages=None):
-    """pages/hb/01.mu … 30.mu: haber listesindeki yuva numarasını oku.mu'ya iletir."""
-    kok = os.path.join(pages or PAGES, YUVA)
-    os.makedirs(kok, exist_ok=True)
-    for n in range(1, YUVA_SAYI + 1):
-        p = os.path.join(kok, f"{n:02d}.mu")
-        icerik = YUVA_SABLON.format(n=n)
-        if oku_metin(p) != icerik:
-            with open(p + ".tmp", "w", encoding="utf-8") as f:
-                f.write(icerik)
-            os.chmod(p + ".tmp", 0o755)
-            os.replace(p + ".tmp", p)
+    """pages/hb/01.mu … 30.mu ve us/01.mu … 20.mu: listedeki yuva numarasını oku.mu'ya iletir."""
+    for klasor, sayi, env in ((YUVA, YUVA_SAYI, "AFO_HABER"), (UYUVA, UYUVA_SAYI, "AFO_UYARI")):
+        kok = os.path.join(pages or PAGES, klasor)
+        os.makedirs(kok, exist_ok=True)
+        for n in range(1, sayi + 1):
+            p = os.path.join(kok, f"{n:02d}.mu")
+            icerik = YUVA_SABLON.format(n=n, env=env)
+            if oku_metin(p) != icerik:
+                with open(p + ".tmp", "w", encoding="utf-8") as f:
+                    f.write(icerik)
+                os.chmod(p + ".tmp", 0o755)
+                os.replace(p + ".tmp", p)
 
 
 def oku_metin(p):
@@ -342,7 +344,7 @@ def canli_haric(rel, a=None):
     a = a or ayarlar()
     y = rel[:-3] if rel.endswith(".mu") else rel
     return y in {a.get("yonetim_yol", "yonetim"), a.get("defter_yol", "defter"), "paket", "kurulum", "oku"} \
-        or y.startswith(YUVA + "/")
+        or y.startswith((YUVA + "/", UYUVA + "/"))
 
 
 _LINK_RX = re.compile(r"(`\[[^`\]]*`(?:" + NODE + r")?:/page/)([^`\]]+\.mu)\]")

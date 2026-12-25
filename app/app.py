@@ -128,7 +128,7 @@ def ozel_yollar(a=None):
 # ---------------- ilk kurulum ----------------
 
 ETIKETLER = {"hava": "Hava durumu", "piyasa": "Piyasa", "deprem": "Son depremler",
-             "haber": "Haberler", "sinyal": "Sinyal ölçer", "hakkinda": "Hakkında"}
+             "haber": "Haberler", "uyari": "Uyarılar", "sinyal": "Sinyal ölçer", "hakkinda": "Hakkında"}
 
 
 def eski_menu():
@@ -275,6 +275,13 @@ def ilk_kurulum():
             a.setdefault("menu", []).append({"etiket": "Paketler", "hedef": ":/page/paket.mu"})
         a["paket_menude_eklendi"] = True
         yaz(os.path.join(CMS, "site.json"), a)
+    if not a.get("uyari_menude_eklendi"):
+        m = a.setdefault("menu", [])
+        if not any(x.get("hedef") == ":/page/uyari.mu" for x in m):
+            yer = next((i for i, x in enumerate(m) if x.get("hedef") == ":/page/acil-rehber.mu"), -1) + 1
+            m.insert(yer, {"etiket": "Uyarılar", "hedef": ":/page/uyari.mu"})
+        a["uyari_menude_eklendi"] = True
+        yaz(os.path.join(CMS, "site.json"), a)
 
 
 # ---------------- yetki ----------------
@@ -383,7 +390,7 @@ def cikis():
 def dosyalar():
     out = []
     for kok, dirs, files in os.walk(PAGES):
-        dirs[:] = [d for d in dirs if not d.startswith(".") and not (kok == PAGES and (d in afocms.KIPLER or d == afocms.YUVA))]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not (kok == PAGES and (d in afocms.KIPLER or d in (afocms.YUVA, afocms.UYUVA)))]
         for f in files:
             if f.startswith(".") or f.endswith(".tmp"):
                 continue
@@ -903,6 +910,8 @@ paket.arkaplan(lambda: ayarlar().get("paket_aralik", 24))
 
 import saglik
 saglik.baslat()     # 5 dk'da bir: internet sayfalarının kaynakları açılıyor mu
+import uyarilar
+uyarilar.baslat()   # Uyarılar sayfası: hava uyarısı, yangın, duyurular, salgın bildirimleri
 
 
 # ---------------- arayüz ----------------

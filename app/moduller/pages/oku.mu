@@ -5,6 +5,30 @@ sys.stdout.reconfigure(encoding="utf-8")
 ST = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(ST, "lib"))
 import afo
+un = os.environ.get("AFO_UYARI", "")
+if un:                                       # Uyarılar sayfasındaki salgın bildirimi (pages/us/NN.mu)
+    try:
+        l = json.load(open(os.path.join(ST, "cache", "uyari.json")))["dso"]["l"]
+    except Exception:
+        l = []
+    x = next((x for x in l if str(x.get("n")) == un), None)
+    print("#!c=0")
+    if not x:
+        afo.ana("Salgın Bildirimi")
+        print(f"`F{afo.KEHRIBAR}Bildirim bulunamadı, liste yenilenmiş olabilir.`f")
+    else:
+        afo.kutu("🦠 SALGIN BİLDİRİMİ", time.strftime("%d.%m.%Y", time.localtime(x["z"])))
+        print("")
+        for s in textwrap.wrap(x["h"] + (f" · {x['u']}" if x.get("u") else ""), afo.W):
+            print(f"`F{afo.KEHRIBAR}`!{s}`!`f")
+        print("")
+        afo.metin(x.get("m") or "Bu bildirimin özeti yok.")
+        print("")
+        afo.soluk("🤖 Otomatik çeviri, hata olabilir" if x.get("tr") else "Çeviri henüz yapılamadı")
+        afo.soluk(f"Aslı: {x['o']}")
+        afo.soluk(f"Kaynak: Dünya Sağlık Örgütü, {x['id']}")
+    afo.menu("uyari-oku")
+    sys.exit(0)
 hid = os.environ.get("var_h", "")
 try:
     veri = json.load(open(os.path.join(ST, "cache", "haber.json")))

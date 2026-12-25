@@ -140,9 +140,12 @@ def yenile(sayfa, yaz=print):
 
 def menu(aktif="", yaz=print):
     yaz("`a")
-    if aktif == "oku":
+    if aktif in ("oku", "uyari-oku"):
         yaz("")
-        yaz(f"📰 `F{YESIL}`[Haberler`:/page/haber.mu]`f")
+        if aktif == "oku":
+            yaz(f"📰 `F{YESIL}`[Haberler`:/page/haber.mu]`f")
+        else:
+            yaz(f"⚠️ `F{YESIL}`[Uyarılar`:/page/uyari.mu]`f")
         yaz("")
     if _cms:
         s = _cms.Sayfa(_cms.ayarlar())
