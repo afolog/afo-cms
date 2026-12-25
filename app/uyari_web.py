@@ -1,4 +1,4 @@
-"""Uyarılar sayfasının web hâli: https://rns.afo/uyari  (veri: uyarilar.py → cache/uyari.json)"""
+"""Sitedeki Uyarılar sayfası: https://rns.afo/uyari  (veri: uyarilar.py → cache/uyari.json, çerçeve: site_web.kabuk)"""
 import math, time
 from html import escape as e
 
@@ -9,26 +9,19 @@ ESKI = {"mgm": 2, "ates": 4, "yerel": 12, "saglik": 12, "dso": 24}      # saat
 AYLAR = "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split()
 
 CSS = """
-:root{color-scheme:light dark;--zemin:#f3f4f1;--kart:#fff;--yazi:#1b211d;--soluk:#5b665f;--cizgi:#dbdfd8;--link:#0b6540;
---iyi:#1c7a4c;--iyi-z:#e2f1e7;--red:#b3201b;--red-z:#fbe3e0;--orange:#a94b00;--orange-z:#fdead6;--yellow:#7a5c00;--yellow-z:#fbf1c9}
-@media(prefers-color-scheme:dark){:root{--zemin:#101412;--kart:#181e1a;--yazi:#e6ebe7;--soluk:#9aa69e;--cizgi:#2b342e;--link:#6fd3a0;
---iyi:#7bd8a5;--iyi-z:#15291e;--red:#ff9c93;--red-z:#3b1613;--orange:#ffb775;--orange-z:#38210c;--yellow:#f0d265;--yellow-z:#2f280c}}
-*{box-sizing:border-box}body{margin:0;background:var(--zemin);color:var(--yazi);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:720px;margin:auto;padding:20px 16px 40px}a{color:var(--link);text-underline-offset:3px}
-h1{font-size:1.5rem;line-height:1.2;margin:0}header p{margin:4px 0 18px;color:var(--soluk)}
-h2{font-size:1.1rem;margin:0 0 10px}section{background:var(--kart);border:1px solid var(--cizgi);border-radius:12px;padding:16px;margin-top:14px}
+section{border-top:1px solid var(--cizgi);padding-top:20px;margin-top:22px}section h2{margin:0 0 10px}main ul{list-style:none;margin:0;padding:0}
 .durum{border-radius:12px;padding:18px 16px;background:var(--iyi-z);color:var(--iyi)}.durum b{display:block;font-size:1.3rem;line-height:1.25}
 .durum p{margin:6px 0 0;color:var(--yazi)}.durum p.s{font-weight:600}
 .red{background:var(--red-z);color:var(--red)}.orange{background:var(--orange-z);color:var(--orange)}.yellow{background:var(--yellow-z);color:var(--yellow)}
 .durum+.durum{margin-top:10px}.komsu{margin:10px 2px 0;color:var(--soluk)}
-ul{list-style:none;margin:0;padding:0}li{padding:10px 0;border-top:1px solid var(--cizgi)}li:first-child{border-top:0;padding-top:0}li:last-child{padding-bottom:0}
+main li{padding:10px 0;border-top:1px solid var(--cizgi)}main li:first-child{border-top:0;padding-top:0}main li:last-child{padding-bottom:0}
 small,.not{color:var(--soluk);font-size:.875rem}.not{margin:12px 0 0}li small{display:block}li a{white-space:normal}li small a{white-space:nowrap}
-summary{cursor:pointer;font-weight:600}details p{margin:8px 0}summary small{font-weight:400;padding-left:1.1em}
+summary{cursor:pointer;font-weight:600}details{margin:0}summary{color:var(--yazi)}details p{margin:8px 0}summary small{font-weight:400;padding-left:1.1em}
 .eski{color:var(--orange);font-size:.875rem;margin:0 0 10px}.bos{margin:0;color:var(--iyi)}
 .yangin{display:grid;gap:16px}@media(min-width:560px){.yangin{grid-template-columns:260px 1fr;align-items:start}}
-svg{width:100%;max-width:300px;margin:auto;display:block}svg text{fill:var(--soluk);font:10px system-ui,sans-serif;text-anchor:middle}
-svg .halka{fill:none;stroke:var(--soluk);opacity:.45}svg .yer{fill:var(--soluk)}svg .ates{fill:var(--red);stroke:var(--kart);stroke-width:2}svg .biz{fill:var(--link)}svg .bt{fill:var(--yazi);font-weight:600}
-footer{margin-top:20px;color:var(--soluk);font-size:.875rem}
+svg{width:100%;max-width:300px;margin:auto;display:block}svg text{fill:var(--soluk);font:9px ui-monospace,monospace;text-anchor:middle}
+svg .halka{fill:none;stroke:var(--soluk);opacity:.45}svg .yer{fill:var(--soluk)}svg .ates{fill:var(--red);stroke:var(--zemin);stroke-width:2}svg .biz{fill:var(--link)}svg .bt{fill:var(--yazi);font-weight:600}
+.kaynak{margin:26px 0 0;color:var(--soluk);font-size:.87rem}
 """
 
 
@@ -117,15 +110,12 @@ def salgin(d):
     return eski(d, "dso") + (f'<ul>{"".join(li)}</ul>' if li else "")
 
 
-def sayfa(d):
+def govde(d):
     son = max([(d.get(k) or {}).get("z") or 0 for k in U.IS] or [0])
-    return f"""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="600"><title>Karahallı Uyarılar</title><style>{CSS}</style></head><body><main>
-<header><h1>Karahallı Uyarılar</h1><p>{"Son güncelleme " + an(son) if son else "Veri bekleniyor"}</p></header>
+    return f"""<h1>UYARILAR</h1><p class="alt">{"Son güncelleme " + an(son) if son else "Veri bekleniyor"}</p>
 {hava(d)}
 <section><h2>Yakında yangın</h2>{yangin(d)}</section>
 <section><h2>Karahallı ve Uşak duyuruları</h2>{duyuru(d, "yerel", "Son 30 günde duyuru yok.")}</section>
 <section><h2>Sağlık uyarıları</h2>{duyuru(d, "saglik", "Sağlık Bakanlığı’ndan yeni uyarı yok.")}</section>
 <section><h2>Dünyada salgın</h2>{salgin(d)}</section>
-<footer>Resmî site değildir, bilgiler gecikebilir. Acil durumda 112.<br>Kaynaklar: Meteoroloji Genel Müdürlüğü, NASA FIRMS, Uşak Valiliği, Karahallı Kaymakamlığı, Sağlık Bakanlığı, Dünya Sağlık Örgütü.</footer>
-</main></body></html>"""
+<p class="kaynak">Resmî site değildir, bilgiler gecikebilir. Acil durumda 112.<br>Kaynaklar: Meteoroloji Genel Müdürlüğü, NASA FIRMS, Uşak Valiliği, Karahallı Kaymakamlığı, Sağlık Bakanlığı, Dünya Sağlık Örgütü.</p>"""

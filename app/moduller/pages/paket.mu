@@ -77,7 +77,8 @@ def kisalt(ad, surum, w):
 P("#!c=0")
 afo.ana("Paketler")
 
-tur, arayuz, bps = baglanti()
+WEB = bool(os.environ.get("AFO_WEB"))      # rns.afo sitesi: tarayıcı, hep hızlı
+tur, arayuz, bps = ("hizli", "", 0) if WEB else baglanti()
 rid = os.environ.get("remote_identity", "")
 import paket_izin
 izin = paket_izin.oku().get(rid) if rid else None
@@ -86,11 +87,14 @@ if tur == "hizli" and rid:
 elif tur != "hizli" and izin and izin.get("tur") == "hizli":
     paket_izin.al(rid, "hizli")          # Wi-Fi'den LoRa'ya geçti
     izin = None
-acik = bool(izin)
+acik = bool(izin) or WEB
 
 if izin and izin.get("tur") == "yonetici":
     P(f"🔑 `F{afo.YESIL}`!Yönetici izni`!`f `F{afo.SOLUK}{time.strftime('%H:%M', time.localtime(izin['bitis']))}'e kadar`f")
     afo.soluk("LoRa'dan da indirebilirsin; büyük dosya kanalı saatlerce meşgul eder.")
+elif WEB:
+    afo.soluk("İnternet olmasa da buradan indirilir.")
+    P(f"📚 `F{afo.YESIL}`[Çevrimdışı Vikipedi ve sağlık rehberleri`/indir#kiwix]`f")
 elif tur == "hizli":
     P(f"⚡ `F{afo.YESIL}`!Hızlı bağlantı`!`f `F{afo.SOLUK}(Wi-Fi / TCP)`f")
     afo.soluk("Tüm dosyalar indirilebilir.")

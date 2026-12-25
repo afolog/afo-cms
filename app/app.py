@@ -32,7 +32,9 @@ app.config["PERMANENT_SESSION_LIFETIME"] = 30 * 24 * 3600
 
 import sys
 sys.path.insert(0, BURADA)
-import afocms  # varsayılanlar için
+import afocms  # varsayılanlar, menü ve acil bandı için (yolları asıl depoya çevrilir)
+afocms.CMS, afocms.STORAGE, afocms.PAGES = CMS, DATA, PAGES
+afocms.SAGLIK, afocms.ONB = os.path.join(DATA, "cache", "saglik.json"), os.path.join(CMS, "onbellek")
 
 TR = str.maketrans("çğıöşüÇĞİÖŞÜâîûÂÎÛ", "cgiosuCGIOSUaiuAIU")
 
@@ -726,10 +728,10 @@ def medya_yukle():
 
 
 @app.get("/media/<path:rel>")
-@giris_gerekli
 def medya_goster(rel):
+    """Sayfalardaki resimler (site girişsiz gösterir); resim dışı dosya verilmez."""
     p = guvenli(rel)
-    if not os.path.isfile(p):
+    if not os.path.isfile(p) or not p.lower().endswith((".webp", ".png", ".jpg", ".jpeg", ".gif")):
         abort(404)
     return send_from_directory(os.path.dirname(p), os.path.basename(p))
 
@@ -847,13 +849,6 @@ NOT_INDIR = {
 }
 
 
-@app.get("/uyari")
-def uyari_sayfa():
-    """Uyarılar sayfasının web hâli (girişsiz, node'daki sayfayla aynı veri)."""
-    import uyari_web
-    return Response(uyari_web.sayfa(uyarilar.oku()), mimetype="text/html", headers={"Cache-Control": "no-cache"})
-
-
 @app.get("/indir")
 def indir_sayfa():
     """Herkese açık indirme sayfası (yerel ağ / misafir Wi-Fi) + Linux kurulum rehberi."""
@@ -907,7 +902,7 @@ def indir_sayfa():
 h1{{color:#3f3;font-size:20px;margin-top:28px}}h2{{font-size:16px;margin:22px 0 6px}}small{{color:#888;font-weight:400}}a{{color:#6cf;word-break:break-all}}li{{margin:6px 0}}
 pre.k{{position:relative;background:#111a11;border:1px solid #243;border-radius:8px;padding:10px 70px 10px 10px;overflow-x:auto;margin:8px 0}}
 pre.k code{{font:13px ui-monospace,monospace;color:#7f7}}pre.k button{{position:absolute;top:6px;right:6px;background:#1d3;color:#000;border:0;border-radius:6px;padding:4px 8px;font-size:12px}}</style>
-<h1>📦 Afo Node · Paketler</h1><p><small>İnternet olmasa da buradan indirilebilir. <a href="#linux">Linux kurulum rehberi ↓</a> · 📚 Çevrimdışı Vikipedi ve sağlık rehberleri: <a href="https://wiki.afo">wiki.afo</a></small></p>{govde}{rehber}
+<p><a href="/">← Ana sayfa</a></p><h1>📦 Afo Node · Paketler</h1><p><small>İnternet olmasa da buradan indirilebilir. <a href="#linux">Linux kurulum rehberi ↓</a> · 📚 Çevrimdışı Vikipedi ve sağlık rehberleri: <a href="https://wiki.afo">wiki.afo</a></small></p>{govde}{rehber}
 <script>document.querySelectorAll("pre.k button").forEach(b=>b.onclick=()=>{{const t=b.previousElementSibling.textContent;
 (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>b.textContent="✓",()=>{{const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();document.execCommand("copy");a.remove();b.textContent="✓"}})}})</script>""",
                     mimetype="text/html")
@@ -923,14 +918,43 @@ uyarilar.baslat()   # Uyarılar sayfası: hava uyarısı, yangın, duyurular, sa
 
 # ---------------- arayüz ----------------
 
-@app.get("/")
-def anasayfa():
+@app.get("/admin")
+@app.get("/admin/")
+def yonetim_paneli():
     return send_from_directory(os.path.join(BURADA, "static"), "index.html")
 
 
 @app.get("/static/<path:f>")
 def statik(f):
     return send_from_directory(os.path.join(BURADA, "static"), f)
+
+
+# ---------------- site (girişsiz) ----------------
+import site_web, uyari_web
+_defter_ip = {}
+
+
+def html(h, kod=200):
+    return Response(h, status=kod, mimetype="text/html", headers={
+        "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
+
+
+@app.route("/", methods=["GET", "POST"], defaults={"yol": "index"})
+@app.route("/<path:yol>", methods=["GET", "POST"])
+def site(yol):
+    a, yol = ayarlar(), yol.strip("/")
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "")
+    if request.method == "POST":
+        if yol != a.get("defter_yol", "defter"):
+            abort(405)
+        son = [z for z in _defter_ip.get(ip, []) if time.time() - z < 600]
+        if len(son) >= 5:
+            return html(site_web.kabuk(a, yol, "Biraz bekle", "<h1>Biraz bekle</h1><p>Kısa sürede çok not yazıldı, 10 dakika sonra yeniden dene.</p>"), 429)
+        _defter_ip[ip] = son + [time.time()]
+    if yol == "uyari":
+        return html(site_web.kabuk(a, yol, "Uyarılar", site_web.acil(a) + uyari_web.govde(uyarilar.oku()), uyari_web.CSS, yenile=600))
+    return html(*site_web.goster(yol, a, dizin(), site_web.ortam(request.args, request.form, ip)))
 
 
 ilk_kurulum()

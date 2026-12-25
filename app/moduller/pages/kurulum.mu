@@ -28,7 +28,7 @@ def sure(n):
 P("#!c=0")
 try:
     import paket_izin
-    izinli = bool(paket_izin.oku().get(os.environ.get("remote_identity", "")))
+    izinli = bool(os.environ.get("AFO_WEB")) or bool(paket_izin.oku().get(os.environ.get("remote_identity", "")))
 except Exception:
     izinli = False
 afo.ana("Linux kurulum", "kurulum")

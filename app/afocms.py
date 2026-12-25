@@ -11,6 +11,7 @@ DEFTER = os.path.join(STORAGE, "defter.json")
 SAGLIK = os.path.join(STORAGE, "cache", "saglik.json")
 ONB = os.path.join(CMS, "onbellek")
 ONIZLE = bool(os.environ.get("AFOCMS_ONIZLE"))
+WEB = bool(os.environ.get("AFO_WEB"))      # rns.afo sitesi için çalışıyor (site_web.py HTML'e çevirir)
 NODE = "d4cde9e8844ceae524abfd1fe389c69c"
 CANLI_DK = 60            # otomatik yenileme aralığı varsayılanı (dk); panel: canli_dk
 YUVA, YUVA_SAYI = "hb", 30   # pages/hb/01..30.mu: haberler (otomatik yenilemede link alanı iletilmediği için adresle)
@@ -98,6 +99,8 @@ def ayarlar():
     if "arsiv_yol" in kayit:
         kayit.setdefault("yazilar_yol", kayit.pop("arsiv_yol"))
     a.update(kayit)
+    if WEB:
+        a.update(genislik=4000, canli_varsayilan=False)     # satırı tarayıcı böler; yenileme bölümü yok
     return a
 
 
@@ -192,6 +195,8 @@ def onbellek(c):
 
 def link_araligi(satirlar):
     """Art arda iki link satırı arasına boş satır koyar (telefonda dokunması kolay olsun)."""
+    if WEB:
+        return satirlar
     out, onceki = [], False
     for l in satirlar:
         lnk = "`[" in l
@@ -205,11 +210,15 @@ def link_araligi(satirlar):
 
 
 def cizgi_satiri(t):
+    if WEB:
+        return "-"
     return f"`c`F{t['s']}" + "─" * CIZGI + "`f"
 
 
 def baslik_satirlari(t, sol, sag="", alt=""):
     """Eski betik sayfalar (lib/afo.py) da bunu kullanır."""
+    if WEB:
+        return [f"\x01{sol}\x01{alt}"]
     out = [cizgi_satiri(t), f"`c`F{t['v']}`!{sol}`!`f" + (f" `F{t['s']}{sag}`f" if sag else "")]
     if alt:
         out.append(f"`c`F{t['s']}{alt}`f")
@@ -550,6 +559,11 @@ class Sayfa:
 
     def alt(self, geri=True):
         sk, v = self.t["s"], self.t["v"]
+        if WEB:                 # menü ve alt bilgi sitenin kendisinde
+            if self.a.get("alt_metin"):
+                self.p("-")
+                self.p("`a" + self.a["alt_metin"])
+            return
         self.p("")
         self.p(cizgi_satiri(self.t))
         self.p("")
@@ -595,6 +609,8 @@ def lora_durum():
     os.makedirs(ONB, exist_ok=True)
     f = os.path.join(ONB, "lora.json")
     d = oku(f, {})
+    if WEB:                     # panel konteynerinde rnstatus yok: node'un son ölçümü, 1 saatten eskiyse yazılmaz
+        return d.get("s") if time.time() - d.get("z", 0) < 3600 else None
     if d and (ONIZLE or time.time() - d.get("z", 0) < 60):
         return d.get("s", "?")
     if ONIZLE:
@@ -686,6 +702,8 @@ def ana_sayfa(a, d):
         s.p("")
         for ik, ad, deg in (("📡", "LoRa", lora_durum()), ("🌐", "İnternet", internet_durum()),
                             ("📻", "Frekans", a.get("frekans", "")), ("👣", "Ziyaret", f"#{sayac_artir()}")):
+            if deg is None:
+                continue
             renk = v if deg not in ("OFFLINE", "?") else "f80"
             nokta = "🟢" if deg == "ONLINE" else ("🔴" if deg == "OFFLINE" else "")
             s.p(f"{ik} `F{sk}{ad}{NB * (9 - len(ad))}`f `F{renk}{deg}`f {nokta}".rstrip())
@@ -722,7 +740,7 @@ def ana_sayfa(a, d):
         s.p(f"`c`F{v}`[≡ Tüm Yazılar`{link(a.get('yazilar_yol', 'yazilar'))}]`f")
         s.p("`a")
     menu = a.get("menu") or []
-    if menu:
+    if menu and not WEB:
         s.p("")
         s.p(f"`F{b}`!🧭 MENÜ`!`f")
         s.p("")
@@ -741,11 +759,12 @@ def icerik_sayfasi(a, d, x):
     c = x.get("onbellek")
     s.p(f"#!c={onbellek(int(c) if c not in (None, '') else 3600)}")
     kat = "Yazılar" if x.get("tur") == "yazi" else (x.get("yol", "").split("/")[0] if "/" in x.get("yol", "") else x["baslik"][:20])
-    s.ust(kucuk=kat)
+    s.ust(kucuk=x["baslik"] if WEB else kat)
     s.acil()
     govde = icerik(x["id"]).get("govde", "")
-    s.p("")
-    s.p(f"`F{s.t['b']}`!{x['baslik']}`!`f")
+    if not WEB:
+        s.p("")
+        s.p(f"`F{s.t['b']}`!{x['baslik']}`!`f")
     if x.get("tur") == "yazi":
         s.p(f"`F{s.t['z']}{tarih_uzun(x['tarih'])}`f")
     s.p("")

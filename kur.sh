@@ -57,5 +57,6 @@ docker compose ps
 [ "$NN" = 1 ] && systemctl restart nomadnet && echo "nomadnet yeniden başlatıldı"
 
 echo
-echo "Panel : https://rns.afo"
+echo "Site  : https://rns.afo"
+echo "Panel : https://rns.afo/admin"
 echo "Şifre : $(grep ^CMS_SIFRE= .env | cut -d= -f2)"

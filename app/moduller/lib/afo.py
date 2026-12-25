@@ -134,6 +134,8 @@ def uyari(sayfa, yaz=print, z=None, eski=False):
 
 
 def yenile(sayfa, yaz=print):
+    if os.environ.get("AFO_WEB"):
+        return
     yaz("")
     yaz(f"`F{YESIL}`[↻ Yenile`:/page/{sayfa}.mu]`f")
 

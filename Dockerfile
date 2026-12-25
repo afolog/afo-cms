@@ -9,4 +9,4 @@ WORKDIR /app
 COPY app/ /app/
 RUN python vendor.py
 EXPOSE 8000
-CMD ["waitress-serve", "--host=0.0.0.0", "--port=8000", "--threads=4", "app:app"]
+CMD ["waitress-serve", "--host=0.0.0.0", "--port=8000", "--threads=8", "app:app"]
